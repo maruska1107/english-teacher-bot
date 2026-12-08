@@ -3,28 +3,39 @@ from typing import Protocol
 from urllib.parse import parse_qs, urlparse
 
 from sqlalchemy.orm import Session
+from telegram import InlineKeyboardMarkup, ReplyKeyboardMarkup
 
 from app.core.config import Settings
 from app.repositories.lessons import LessonRepository
 from app.repositories.users import UserRepository
 from app.repositories.zoom_meeting_subscriptions import ZoomMeetingSubscriptionRepository
 from app.repositories.zoom_tokens import ZoomTokenRepository
+from app.telegram.keyboards import disconnect_confirmation, main_menu, next_step, zoom_menu
 from app.telegram.messages import (
     ACCESS_DENIED_TEMPLATE,
     ADMIN_ONLY_TEXT,
+    HELP_TEXT,
+    MEETING_PROMPT_TEXT,
+    MENU_TEXT,
     NO_ERRORS_TEXT,
     NO_REPORTS_TEXT,
+    START_CONNECT_TEXT,
+    START_MEETING_TEXT,
     START_NOTICE_TEXT,
     ZOOM_CONNECT_NOT_READY_TEXT,
     ZOOM_DISCONNECTED_TEXT,
-    ZOOM_MEETING_LINK_HELP_TEXT,
     ZOOM_MEETING_SUBSCRIBED_TEMPLATE,
 )
 from app.zoom.oauth import ZoomOAuthService
 
 
 class TelegramGateway(Protocol):
-    async def send_message(self, chat_id: int, text: str) -> None: ...
+    async def send_message(
+        self,
+        chat_id: int,
+        text: str,
+        reply_markup: InlineKeyboardMarkup | ReplyKeyboardMarkup | None = None,
+    ) -> None: ...
 
 
 def extract_zoom_meeting_id(meeting_link: str) -> str | None:
@@ -73,9 +84,56 @@ class TelegramCommandService:
             await self._send_access_denied(chat_id, telegram_user_id)
             return
 
-        self.users.get_or_create_teacher(telegram_user_id)
+        user = self.users.get_or_create_teacher(telegram_user_id)
         self.session.commit()
-        await self.gateway.send_message(chat_id, START_NOTICE_TEXT)
+        connected = self.lessons.has_zoom_connection(user.id)
+        await self.gateway.send_message(chat_id, START_NOTICE_TEXT, reply_markup=main_menu())
+        await self.gateway.send_message(
+            chat_id,
+            START_MEETING_TEXT if connected else START_CONNECT_TEXT,
+            reply_markup=next_step(connected),
+        )
+
+    async def handle_menu(self, telegram_user_id: int, chat_id: int) -> None:
+        if await self._ensure_allowed_teacher(telegram_user_id, chat_id):
+            await self.gateway.send_message(chat_id, MENU_TEXT, reply_markup=main_menu())
+
+    async def handle_help(self, telegram_user_id: int, chat_id: int) -> None:
+        if await self._ensure_allowed_teacher(telegram_user_id, chat_id):
+            await self.gateway.send_message(chat_id, HELP_TEXT, reply_markup=main_menu())
+
+    async def handle_my_zoom(self, telegram_user_id: int, chat_id: int) -> None:
+        if not await self._ensure_allowed_teacher(telegram_user_id, chat_id):
+            return
+        user = self.users.get_by_telegram_id(telegram_user_id)
+        assert user is not None
+        connected = self.lessons.has_zoom_connection(user.id)
+        count = self.lessons.count_completed_for_teacher(user.id)
+        text = (
+            "Мой Zoom ⚙️\n\n"
+            f"Zoom: {'подключён ✅' if connected else 'не подключён'}\n"
+            f"Обработано уроков: {count}\n\n"
+        )
+        text += (
+            "Добавьте конференцию, чтобы получать отчёты по её урокам."
+            if connected else "Подключите свой Zoom кнопкой ниже."
+        )
+        await self.gateway.send_message(chat_id, text, reply_markup=zoom_menu(connected))
+
+    async def handle_prompt_meeting(self, telegram_user_id: int, chat_id: int) -> bool:
+        if not await self._ensure_allowed_teacher(telegram_user_id, chat_id):
+            return False
+        await self.gateway.send_message(chat_id, MEETING_PROMPT_TEXT, reply_markup=main_menu())
+        return True
+
+    async def handle_ask_disconnect(self, telegram_user_id: int, chat_id: int) -> None:
+        if not await self._ensure_allowed_teacher(telegram_user_id, chat_id):
+            return
+        await self.gateway.send_message(
+            chat_id,
+            "Отключить Zoom?\n\nДля обработки следующих уроков его потребуется подключить снова.",
+            reply_markup=disconnect_confirmation(),
+        )
 
     async def handle_connect_zoom(self, telegram_user_id: int, chat_id: int) -> None:
         if not await self._ensure_allowed_teacher(telegram_user_id, chat_id):
@@ -92,13 +150,19 @@ class TelegramCommandService:
             return
         await self.gateway.send_message(chat_id, f"Подключите Zoom по ссылке:\n{authorization_url}")
 
-    async def handle_add_zoom_meeting(self, telegram_user_id: int, chat_id: int, meeting_link: str = "") -> None:
+    async def handle_add_zoom_meeting(self, telegram_user_id: int, chat_id: int, meeting_link: str = "") -> bool:
         if not await self._ensure_allowed_teacher(telegram_user_id, chat_id):
-            return
+            return False
         meeting_id = extract_zoom_meeting_id(meeting_link)
         if meeting_id is None:
-            await self.gateway.send_message(chat_id, ZOOM_MEETING_LINK_HELP_TEXT)
-            return
+            await self.gateway.send_message(
+                chat_id,
+                "Не получилось распознать ссылку.\n\n"
+                "Пришлите ссылку Zoom ещё раз, например:\nhttps://us06web.zoom.us/j/123456789\n\n"
+                "Или нажмите другую кнопку меню.",
+                reply_markup=main_menu(),
+            )
+            return False
         user = self.users.get_by_telegram_id(telegram_user_id)
         assert user is not None
         self.zoom_meeting_subscriptions.upsert_for_user(
@@ -111,6 +175,7 @@ class TelegramCommandService:
             chat_id,
             ZOOM_MEETING_SUBSCRIBED_TEMPLATE.format(meeting_id=meeting_id),
         )
+        return True
 
     async def handle_disconnect_zoom(self, telegram_user_id: int, chat_id: int) -> None:
         if not await self._ensure_allowed_teacher(telegram_user_id, chat_id):
@@ -202,3 +267,4 @@ class TelegramCommandService:
             return True
         await self._send_access_denied(chat_id, telegram_user_id)
         return False
+

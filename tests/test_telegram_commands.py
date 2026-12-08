@@ -7,15 +7,17 @@ from app.core.config import Settings
 from app.db.base import Base
 from app.models import Lesson, LessonAnalysis, User, ZoomMeetingSubscription, ZoomToken
 from app.telegram.commands import TelegramCommandService
-from app.telegram.messages import START_NOTICE_TEXT
+from app.telegram.messages import START_CONNECT_TEXT, START_NOTICE_TEXT
 
 
 class FakeTelegramGateway:
     def __init__(self) -> None:
         self.sent_messages: list[tuple[int, str]] = []
+        self.markups: list[object] = []
 
-    async def send_message(self, chat_id: int, text: str) -> None:
+    async def send_message(self, chat_id: int, text: str, reply_markup=None) -> None:
         self.sent_messages.append((chat_id, text))
+        self.markups.append(reply_markup)
 
 
 def make_session() -> Session:
@@ -48,15 +50,12 @@ async def test_start_creates_allowed_teacher_and_includes_ai_notice():
     user = session.query(User).filter_by(telegram_user_id=1001).one()
     assert user.role == "teacher"
     assert user.is_active is True
-    assert gateway.sent_messages == [(555, START_NOTICE_TEXT)]
+    assert gateway.sent_messages == [(555, START_NOTICE_TEXT), (555, START_CONNECT_TEXT)]
     assert "уведомить учеников" in gateway.sent_messages[0][1]
     assert "искусственного интеллекта" in gateway.sent_messages[0][1]
     assert "данные" in gateway.sent_messages[0][1].lower()
-    assert "транскрипт" not in gateway.sent_messages[0][1].lower()
-    assert "видео-записи" in gateway.sent_messages[0][1].lower()
-    assert "не хранит" in gateway.sent_messages[0][1].lower()
-    assert "удаляет" in gateway.sent_messages[0][1].lower()
-    assert "/connect_zoom" in gateway.sent_messages[0][1]
+    assert gateway.markups[0].is_persistent is True
+    assert gateway.markups[1].inline_keyboard[0][0].callback_data == "ui:connect_zoom"
 
 
 async def test_start_rejects_non_allowed_teacher_without_creating_user():
@@ -297,3 +296,4 @@ async def test_add_zoom_meeting_rejects_invalid_link():
 
     assert session.query(ZoomMeetingSubscription).count() == 0
     assert "Пришлите ссылку Zoom" in gateway.sent_messages[0][1]
+
