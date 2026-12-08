@@ -1,0 +1,29 @@
+services:
+  worker:
+    image: english-teacher-bot-backend:0.1.0
+    restart: unless-stopped
+    user: "${ANALYZER_UID:?Set ANALYZER_UID}:${ANALYZER_GID:?Set ANALYZER_GID}"
+    entrypoint: ["python", "/app/subscription_worker.py"]
+    env_file:
+      - .env
+    environment:
+      HOME: /var/lib/tutor-analyzer
+      CODEX_HOME: /var/lib/tutor-analyzer/.codex
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./subscription_worker.py:/app/subscription_worker.py:ro
+      - /usr/local/bin/codex:/usr/local/bin/codex:ro
+      - /var/lib/tutor-analyzer/.codex:/var/lib/tutor-analyzer/.codex
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
