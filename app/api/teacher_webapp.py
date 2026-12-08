@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
@@ -6,120 +7,155 @@ router = APIRouter()
 STYLE = """
 :root {
   color-scheme: light;
-  --page-bg: #f7f5fa;
-  --surface: #ffffff;
-  --text: #39344a;
-  --muted: #686277;
-  --border: #e2deea;
-  --primary: #746e9f;
-  --primary-border: #625d8b;
-  --primary-soft: #ece9f2;
-  --primary-soft-text: #5c5870;
-  --known-bg: #dcebe2;
-  --known-text: #3d644e;
-  --known-border: #c8ded1;
-  --danger-bg: #f6e7e8;
-  --danger-text: #7a4047;
-  --danger-border: #ebcfd2;
+  --page-bg: #f7f8fc; --surface: #fff; --text: #25283e; --muted: #73788c;
+  --border: #e8eaf2; --primary: #7963c8; --primary-border: #6b55b9;
+  --primary-soft: #f0ecfa; --primary-soft-text: #6b55ad;
+  --known-bg: #ecf7f1; --known-text: #38745b; --known-border: #d7eddf;
+  --danger-bg: #fff0f2; --danger-text: #aa4058; --danger-border: #f3dbe1;
 }
 * { box-sizing: border-box; }
-body {
-  margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-  background: var(--page-bg);
-  color: var(--text);
-}
-.page { max-width: 860px; margin: 0 auto; padding: 18px 14px 34px; }
-h1 { margin: 4px 0 8px; font-size: 24px; }
-h2 { margin: 0 0 10px; font-size: 20px; }
-h3 { margin: 0 0 8px; font-size: 17px; }
-.lead { margin: 0 0 16px; color: var(--muted); }
-.status { margin: 12px 0; color: var(--muted); }
-.hidden { display: none; }
-.profile-card,
-.card,
-.panel {
-  margin: 12px 0;
-  padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--surface);
-  box-shadow: 0 8px 20px rgba(57, 52, 74, 0.06);
-}
-.profile-card { width: 100%; text-align: left; display: block; color: var(--text); }
-.profile-card:hover { border-color: #cfc8df; background: #fdfcff; }
-.profile-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
-.badge {
-  display: inline-block;
-  padding: 4px 9px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-weight: 800;
-}
-.badge-new { background: var(--known-bg); color: var(--known-text); border-color: var(--known-border); }
-.badge-muted { background: var(--primary-soft); color: var(--primary-soft-text); border-color: #d8d2e5; }
-.tabs { display: flex; gap: 8px; margin: 12px 0; }
-.tab-active { background: var(--primary); color: #ffffff; border-color: var(--primary-border); }
-label { display: block; margin: 10px 0 4px; font-size: 13px; color: var(--muted); }
-input, textarea {
-  width: 100%;
-  padding: 10px 11px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  font: inherit;
-  background: var(--surface);
-  color: var(--text);
-  outline: none;
-}
-input[type="radio"] { width: auto; margin-right: 6px; }
-input:focus, textarea:focus {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(116, 110, 159, 0.14);
-}
-textarea { min-height: 68px; resize: vertical; }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-button {
-  border: 1px solid var(--border);
-  border-radius: 11px;
-  padding: 10px 12px;
-  font-weight: 700;
-  cursor: pointer;
-}
-button:disabled { opacity: 0.48; cursor: not-allowed; }
-.primary { background: var(--primary); color: #ffffff; border-color: var(--primary-border); }
-.secondary { background: var(--primary-soft); color: var(--primary-soft-text); border-color: #d8d2e5; }
+[hidden], .hidden { display: none !important; }
+html { min-height: 100%; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--page-bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 16px; line-height: 1.5; }
+button, input, textarea { font: inherit; -webkit-tap-highlight-color: transparent; }
+button { min-height: 44px; border: 1px solid var(--border); border-radius: 13px; padding: 11px 16px;
+  background: var(--surface); color: var(--text); font-weight: 600; cursor: pointer; touch-action: manipulation; }
+button:disabled { opacity: .46; cursor: not-allowed; }
+button:focus-visible, a:focus-visible { outline: 3px solid #bcaeec; outline-offset: 3px; }
+button:active:not(:disabled) { transform: translateY(1px); }
+.icon { width: 22px; height: 22px; flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+.page { width: min(100%, 760px); margin: 0 auto; padding: 0 20px calc(110px + env(safe-area-inset-bottom)); }
+.app-header { display: flex; align-items: center; gap: 11px; padding: 25px 0 27px; }
+.brand-mark { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px;
+  color: #fff; background: var(--primary); box-shadow: 0 5px 13px #7963c822; }
+.brand-mark .icon { width: 25px; height: 25px; }
+.brand-name { font-size: 19px; line-height: 1.2; font-weight: 750; letter-spacing: -.5px; }
+.brand-caption { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.workspace-label { margin-left: auto; font-size: 11px; color: var(--primary-soft-text);
+  background: var(--primary-soft); padding: 6px 9px; border-radius: 8px; }
+h1, h2, h3, p { overflow-wrap: anywhere; }
+h1 { margin: 0; font-size: 27px; line-height: 1.25; letter-spacing: -.7px; }
+h2 { margin: 0 0 10px; font-size: 20px; line-height: 1.3; letter-spacing: -.35px; }
+h3 { margin: 18px 0 8px; font-size: 17px; }
+p { margin: 0 0 14px; }
+.lead { color: var(--muted); font-size: 14px; line-height: 1.6; margin-bottom: 16px; }
+.section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 22px; }
+.section-heading p { color: var(--muted); font-size: 14px; margin: 7px 0 0; }
+.heading-line { display: flex; align-items: center; gap: 10px; }
+.count-pill { display: inline-flex; min-width: 25px; justify-content: center; border-radius: 8px;
+  padding: 2px 7px; font-size: 12px; font-weight: 650; color: var(--primary-soft-text); background: var(--primary-soft); }
+.section-add { display: inline-flex; align-items: center; gap: 5px; padding: 10px 12px; font-size: 14px; }
+.primary { background: var(--primary); color: #fff; border-color: var(--primary); box-shadow: 0 4px 10px #7963c818; }
+.secondary { background: var(--primary-soft); color: var(--primary-soft-text); border-color: transparent; }
 .danger { background: var(--danger-bg); color: var(--danger-text); border-color: var(--danger-border); }
-.ghost { background: #f3f1f6; color: #625d70; border-color: var(--border); }
-.empty { padding: 20px; border-radius: 14px; background: var(--known-bg); color: var(--known-text); }
-.error { padding: 14px; border-radius: 14px; background: var(--danger-bg); color: var(--danger-text); }
-.readonly-line { margin: 6px 0; color: var(--muted); }
-.student-workspace > .tabs { margin-bottom: 14px; }
-.student-tab-content { margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--border); }
-.student-tab-content > h2 { margin-top: 0; }
-.card-image-area {
-  min-height: 180px;
-  margin-bottom: 12px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  overflow: hidden;
-  background: #f3f1f6;
-}
-.card-thumbnail { width: 100%; height: 146px; display: block; object-fit: cover; background: #ebe8f0; }
-.image-placeholder { min-height: 146px; display: grid; place-items: center; color: var(--muted); }
-.image-attribution { min-height: 34px; padding: 8px 10px; font-size: 12px; color: var(--muted); }
+.ghost { background: transparent; color: var(--muted); border-color: var(--border); }
+.panel, .card { padding: 20px; margin: 0 0 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 20px; }
+.profile-list { display: grid; gap: 10px; }
+.profile-card { display: flex; width: 100%; align-items: center; gap: 14px; text-align: left;
+  padding: 17px 16px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); }
+.profile-card:hover { border-color: #d5ccec; }
+.profile-avatar { width: 48px; height: 48px; display: grid; place-items: center; flex-shrink: 0;
+  border-radius: 16px; background: #eee9fb; color: #7b65b8; font-size: 18px; font-weight: 650; }
+.profile-card:nth-child(3n+2) .profile-avatar { background: #e8f3ee; color: #51856c; }
+.profile-card:nth-child(3n+3) .profile-avatar { background: #fff0e6; color: #ab7d56; }
+.profile-info { flex: 1; min-width: 0; }
+.profile-info h2 { font-size: 16px; margin: 0 0 3px; letter-spacing: -.15px; }
+.profile-info span { font-size: 13px; font-weight: 400; color: var(--muted); }
+.profile-card > .icon { width: 19px; color: #a4a8ba; }
+.profile-meta { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.badge { display: inline-flex; padding: 4px 9px; border-radius: 8px; font-size: 12px; font-weight: 600; }
+.badge-new { color: var(--known-text); background: var(--known-bg); }
+.badge-muted { color: var(--primary-soft-text); background: var(--primary-soft); }
+.empty-state { text-align: center; padding: 36px 22px 30px; border: 1px solid var(--border);
+  background: var(--surface); border-radius: 24px; }
+.empty-illustration { position: relative; width: 120px; height: 105px; margin: 0 auto 23px;
+  display: grid; place-items: center; }
+.empty-illustration::before { content: ""; position: absolute; width: 94px; height: 94px;
+  border-radius: 50%; background: #f2eefb; }
+.empty-tile { position: absolute; width: 67px; height: 76px; border: 1px solid #e6dff5;
+  border-radius: 18px; background: #fbf9ff; transform: rotate(-13deg); left: 10px; top: 16px; }
+.empty-tile.front { left: 41px; top: 12px; transform: rotate(9deg); display: grid; place-items: center;
+  background: #fff; box-shadow: 0 8px 15px #72618c0d; color: #9c87d6; }
+.empty-tile .icon { width: 32px; height: 32px; transform: rotate(-9deg); }
+.empty-state h2 { font-size: 20px; margin-bottom: 10px; }
+.empty-state p { max-width: 330px; margin: 0 auto 23px; font-size: 14px; color: var(--muted); line-height: 1.65; }
+.empty-state .primary { display: inline-flex; gap: 8px; align-items: center; min-height: 48px; padding: 12px 20px; }
+.empty, .error { border-radius: 14px; padding: 20px; background: #f3f4f9; color: var(--muted); font-size: 14px; }
+.error { background: var(--danger-bg); color: var(--danger-text); }
+.status { padding: 12px 15px; margin: 0 0 18px; border-radius: 12px; font-size: 13px;
+  color: var(--primary-soft-text); background: var(--primary-soft); }
+.search-field { position: relative; display: flex; align-items: center; margin-bottom: 16px; }
+.search-field > .icon { position: absolute; left: 14px; width: 19px; color: #9b9fb1; }
+.search-field input { margin: 0; padding: 12px 14px 12px 43px; border-radius: 14px; background: #f0f1f7; border-color: transparent; }
+input, textarea { width: 100%; min-width: 0; min-height: 46px; border: 1px solid var(--border);
+  border-radius: 12px; padding: 11px 13px; background: #fff; color: var(--text); outline: none; font-size: 16px; }
+input::placeholder, textarea::placeholder { color: #a0a4b5; }
+input:focus, textarea:focus { border-color: #a38ddf; box-shadow: 0 0 0 3px #7963c812; }
+label { display: block; font-size: 14px; font-weight: 500; color: #62677e; margin: 16px 0 7px; }
+input[type="radio"] { width: 17px; min-height: 17px; margin: 0 7px 0 0; accent-color: var(--primary); }
+textarea { min-height: 86px; resize: vertical; }
+.actions { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 18px; }
+.actions label { display: flex; align-items: center; margin: 0; padding: 11px 15px; background: #f6f4fb; border-radius: 11px; font-size: 14px; }
+.actions > .primary { flex-grow: 1; }
+.profile-member-fields { margin-top: 8px; }
+.invite-links { padding-left: 18px; }
+.invite-links li { margin-bottom: 15px; }
+.invite-links { list-style: none; padding: 0; margin-bottom: 0; }
+.invite-links li:last-child { margin-bottom: 0; }
+.invite-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.invite-row strong { display: block; font-size: 15px; }
+.invite-row .invite-caption { font-size: 12px; color: var(--muted); }
+.invite-row button { font-size: 12px; padding: 9px 11px; }
+.invite-row code { grid-column: 1 / -1; }
+.invite-links code { display: block; overflow-wrap: anywhere; font-size: 13px; margin-top: 6px; color: var(--primary-soft-text); }
+.tabs { display: flex; gap: 5px; background: #eeeef5; border-radius: 12px; padding: 4px; margin: 15px 0; }
+.tabs > button { flex: 1; min-width: 0; min-height: 40px; padding: 8px 7px; background: transparent;
+  border: 0; border-radius: 9px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.tabs > button.tab-active { background: #fff; color: var(--primary-soft-text); box-shadow: 0 2px 5px #2921420b; }
+.student-workspace { padding: 20px 16px; }
+.student-workspace > h2 { font-size: 22px; }
+.student-tab-content { padding-top: 8px; }
+.student-tab-content > h2 { font-size: 18px; margin-top: 6px; }
+.student-tab-content > .lead { margin-bottom: 10px; }
+.back-button { display: inline-flex; align-items: center; gap: 4px; min-height: 42px; border: 0;
+  background: transparent; padding: 0 0 15px; color: var(--muted); font-size: 14px; }
+.back-button .icon { width: 18px; }
+.readonly-line { margin: 8px 0; font-size: 13px; color: var(--muted); }
+.card .actions button { font-size: 13px; }
+.card-image-area { min-height: 158px; margin-bottom: 16px; display: flex; flex-direction: column; justify-content: center;
+  border: 1px solid var(--border); border-radius: 13px; overflow: hidden; background: #f4f3f8; }
+.card-thumbnail { width: 100%; height: 156px; display: block; object-fit: cover; background: #f1eef7; }
+.image-placeholder { min-height: 130px; display: grid; place-items: center; font-size: 13px; color: var(--muted); }
+.image-attribution { min-height: 30px; padding: 8px 10px; font-size: 11px; color: var(--muted); }
 .image-attribution a { color: var(--primary-soft-text); }
 .image-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
-.image-option { min-width: 0; padding: 6px; background: #fdfcff; border-color: #d8d2e5; text-align: left; }
-.image-option img { width: 100%; height: 82px; object-fit: cover; border-radius: 7px; background: #ebe8f0; }
-.image-option-meta {
-  margin-top: 5px; overflow: hidden; font-size: 11px; color: var(--muted); text-overflow: ellipsis; white-space: nowrap;
+.image-option { min-width: 0; padding: 6px; background: #fff; text-align: left; }
+.image-option img { width: 100%; height: 82px; object-fit: cover; border-radius: 7px; }
+.image-option-meta { margin-top: 5px; overflow: hidden; font-size: 11px; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.image-state { margin-top: 9px; padding: 10px; border-radius: 10px; background: var(--primary-soft); color: var(--primary-soft-text); font-size: 13px; }
+.bottom-nav { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); z-index: 20;
+  display: flex; width: min(100%, 760px); padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border); background: #fffffff5; backdrop-filter: blur(16px); }
+.bottom-nav button { flex: 1; display: flex; align-items: center; flex-direction: column; gap: 5px;
+  border: 0; background: transparent; min-height: 55px; border-radius: 14px; padding: 7px 4px; color: #969bad; font-size: 11px; font-weight: 600; }
+.bottom-nav button.tab-active { color: var(--primary-soft-text); background: var(--primary-soft); }
+.bottom-nav button .icon { width: 23px; height: 23px; }
+.help-item { display: flex; gap: 14px; margin: 23px 0; }
+.help-icon { flex-shrink: 0; width: 38px; height: 38px; display: grid; place-items: center;
+  background: var(--primary-soft); color: var(--primary-soft-text); border-radius: 12px; }
+.help-item h3 { margin: 0 0 4px; font-size: 15px; }
+.help-item p { color: var(--muted); font-size: 14px; margin: 0; line-height: 1.6; }
+.help-link { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 47px; border-radius: 12px;
+  padding: 12px; text-decoration: none; background: var(--primary-soft); color: var(--primary-soft-text); font-size: 14px; font-weight: 600; }
+@media (min-width: 640px) {
+  .app-header { padding-top: 30px; padding-bottom: 35px; }
+  .page { padding-left: 28px; padding-right: 28px; }
+  .empty-state { padding: 46px 30px; }
+  .empty-state h2 { font-size: 23px; }
 }
-.image-state {
-  margin-top: 9px; padding: 10px; border-radius: 10px; background: var(--primary-soft); color: var(--primary-soft-text);
-}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; } }
 """
 
 SCRIPT = """
@@ -147,12 +183,16 @@ let selectedHomeworkItems = [];
 let addFormOpen = false;
 let profileFormOpen = false;
 let profileFormType = "individual";
+let profileDraft = { name: "", members: "" };
+let profileSearch = "";
+let mainRequestVersion = 0;
 let createdProfileInvites = [];
 const imageOptionsState = new Map();
 let imageOptionsRequestGeneration = 0;
 
 function setStatus(text) {
   statusEl.textContent = text;
+  statusEl.hidden = !text;
 }
 
 function headers() {
@@ -172,24 +212,31 @@ function escapeHtml(value) {
 
 function setActiveMainSection(section) {
   activeMainSection = section;
+  mainRequestVersion += 1;
+  setStatus("");
   selectedProfile = null;
   cancelAllImageOptionsRequests();
   for (const button of topTabsEl.querySelectorAll("button[data-main-section]")) {
     button.classList.toggle("tab-active", button.dataset.mainSection === section);
-    button.classList.toggle("secondary", button.dataset.mainSection !== section);
+    button.setAttribute("aria-current", button.dataset.mainSection === section ? "page" : "false");
   }
   profilesEl.classList.toggle("hidden", section !== "profiles");
   detailEl.classList.add("hidden");
   reviewsEl.classList.toggle("hidden", section !== "reviews");
 }
 
-function renderPlaceholderSection(title, text) {
-  setActiveMainSection("placeholder");
+function renderHelp() {
+  setActiveMainSection("help");
   reviewsEl.classList.remove("hidden");
-  reviewsEl.innerHTML = `
+  reviewsEl.innerHTML = sectionHeading("Помощь", "Как устроена работа в TutorHelper") + `
     <section class="panel">
-      <h2>${escapeHtml(title)}</h2>
-      <p class="lead">${escapeHtml(text)}</p>
+      <div class="help-item"><span class="help-icon">${icon("users")}</span><div><h3>Добавьте ученика или группу</h3>
+        <p>Откройте раздел «Ученики», нажмите «Добавить» и отправьте ученику его личную ссылку.</p></div></div>
+      <div class="help-item"><span class="help-icon">${icon("book")}</span><div><h3>Подключите уроки</h3>
+        <p>Подключите Zoom и добавьте конференцию через меню бота. Для анализа нужны облачная запись и расшифровка.</p></div></div>
+      <div class="help-item"><span class="help-icon">${icon("check")}</span><div><h3>Проверьте и отправьте</h3>
+        <p>После урока откройте «Проверка», проверьте домашку и слова. Ученику они станут доступны после отправки.</p></div></div>
+      <a class="help-link" href="https://t.me/EnglishTutorHelperAIBot" target="_blank" rel="noopener noreferrer">Открыть Telegram-бота</a>
     </section>`;
 }
 
@@ -215,29 +262,56 @@ async function api(path, options = {}) {
   return response.json();
 }
 
+
+function icon(name) {
+  const paths = {
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    book: '<path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Z"/><path d="M12 5v15"/>',
+    check: '<path d="m8 12 3 3 5-6"/><path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4"/><path d="M9 2h6v4H9z"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.8 9a2.3 2.3 0 0 1 4.4 1c0 1.5-2.2 1.8-2.2 3.3M12 17h.01"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
+    chevron: '<path d="m9 5 7 7-7 7"/>',
+    back: '<path d="m15 5-7 7 7 7"/>',
+  };
+  return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${paths[name] || paths.book}</svg>`;
+}
+
+function sectionHeading(title, subtitle, action = "") {
+  return `<header class="section-heading"><div><h1>${title}</h1><p>${subtitle}</p></div>${action}</header>`;
+}
+
+function emptyState(title, text, action = "", symbol = "users") {
+  return `<section class="empty-state"><div class="empty-illustration" aria-hidden="true">
+    <span class="empty-tile"></span><span class="empty-tile front">${icon(symbol)}</span></div>
+    <h2>${title}</h2><p>${text}</p>${action}</section>`;
+}
+
 function profileTypeLabel(profile) {
   return profile.profile_type === "group" ? "группа" : "ученик";
 }
 
 function profileTemplate(profile) {
-  return `
-    <button type="button" class="profile-card" data-profile-id="${profile.id}" aria-label="Открыть ученика">
-      <h2>${escapeHtml(profile.name)}</h2>
-      <div class="profile-meta">
-        <span class="badge badge-muted">${profileTypeLabel(profile)}</span>
-      </div>
+  const initials = profile.name.trim().split(" ").filter(Boolean).slice(0, 2).map((part) => part[0] || "").join("").toUpperCase();
+  return `<button type="button" class="profile-card" data-profile-id="${profile.id}" aria-label="Открыть ученика">
+      <span class="profile-avatar" aria-hidden="true">${escapeHtml(initials)}</span>
+      <span class="profile-info"><h2>${escapeHtml(profile.name)}</h2>
+      <span>${profileTypeLabel(profile)} · Карточки и задания</span></span>${icon("chevron")}
     </button>`;
 }
 
 function profileInviteLinksTemplate() {
   if (!createdProfileInvites.length) return "";
-  const rows = createdProfileInvites.map((student) => `
-    <li><strong>${escapeHtml(student.name)}:</strong><br><code>${escapeHtml(student.invite_link)}</code></li>`).join("");
+  const rows = createdProfileInvites.map((student, index) => `
+    <li class="invite-row"><div><strong>${escapeHtml(student.name)}</strong><span class="invite-caption">Личная ссылка</span></div>
+      <button type="button" class="secondary" data-action="copy-invite" data-invite-index="${index}"
+        aria-label="Скопировать ссылку для ${escapeHtml(student.name)}">Копировать</button>
+      <code hidden data-invite-fallback>${escapeHtml(student.invite_link)}</code></li>`).join("");
   return `
     <section class="panel">
       <h2>Ссылки для учеников</h2>
       <p class="lead">Отправьте каждому ученику его ссылку.</p>
-      <ul>${rows}</ul>
+      <ul class="invite-links">${rows}</ul>
     </section>`;
 }
 
@@ -245,14 +319,7 @@ function profileCreateFormTemplate() {
   const individualChecked = profileFormType === "individual" ? "checked" : "";
   const groupChecked = profileFormType === "group" ? "checked" : "";
   const memberFieldsClass = profileFormType !== "group" ? "hidden" : "";
-  if (!profileFormOpen) {
-    return `
-      <section class="panel">
-        <h2>Ученики и группы</h2>
-        <p class="lead">Добавьте ученика для индивидуальных уроков или группу для общих занятий.</p>
-        <button type="button" class="primary" data-action="show-profile-form">Добавить ученика или группу</button>
-      </section>`;
-  }
+  if (!profileFormOpen) return "";
   return `
     <section class="panel" id="profile-create-form">
       <h2>Добавить ученика или группу</h2>
@@ -261,11 +328,11 @@ function profileCreateFormTemplate() {
         <label><input type="radio" name="profile_type" value="individual" ${individualChecked}> Ученика</label>
         <label><input type="radio" name="profile_type" value="group" ${groupChecked}> Группу</label>
       </div>
-      <label>Имя ученика или название группы</label>
-      <input name="profile_name" placeholder="Например: Анна или Speaking B1">
+      <label for="profile-name">Имя ученика или название группы</label>
+      <input id="profile-name" name="profile_name" value="${escapeHtml(profileDraft.name)}" placeholder="Например: Анна или Speaking B1">
       <div class="profile-member-fields ${memberFieldsClass}">
-        <label>Ученики в группе</label>
-        <textarea name="member_names" placeholder="Анна, Мария, Катя"></textarea>
+        <label for="profile-members">Ученики в группе</label>
+        <textarea id="profile-members" name="member_names" placeholder="Анна, Мария, Катя">${escapeHtml(profileDraft.members)}</textarea>
       </div>
       <p class="lead">Для ученика достаточно имени. Для группы добавьте участников через запятую.</p>
       <div class="actions">
@@ -279,10 +346,22 @@ function renderProfiles() {
   reviewsEl.classList.add("hidden");
   detailEl.classList.add("hidden");
   profilesEl.classList.remove("hidden");
-  const profileList = profiles.length
-    ? profiles.map(profileTemplate).join("")
-    : '<div class="empty">Профилей пока нет. Добавьте ученика или группу здесь.</div>';
-  profilesEl.innerHTML = `${profileCreateFormTemplate()}${profileInviteLinksTemplate()}${profileList}`;
+  const addButton = profiles.length && !profileFormOpen
+    ? `<button type="button" class="primary section-add" data-action="show-profile-form">${icon("plus")} Добавить</button>` : "";
+  const heading = sectionHeading("Ученики", "Карточки, задания и итоги занятий", addButton);
+  const search = profiles.length && !profileFormOpen
+    ? `<div class="search-field">${icon("search")}<input type="search" name="profile_search"
+        aria-label="Найти ученика или группу" placeholder="Найти ученика или группу" value="${escapeHtml(profileSearch)}"></div>` : "";
+  const list = profiles.length ? `<div class="profile-list" id="profile-list">${filteredProfilesTemplate()}</div>`
+    : profileFormOpen ? "" : emptyState("Здесь будут ваши ученики",
+      "Добавьте первого ученика или группу. Карточки и домашние задания будут собраны в одном месте.",
+      `<button type="button" class="primary" data-action="show-profile-form">${icon("plus")} Добавить ученика</button>`);
+  profilesEl.innerHTML = `${heading}${profileCreateFormTemplate()}${profileInviteLinksTemplate()}${search}${list}`;
+}
+
+function filteredProfilesTemplate() {
+  const matches = profiles.filter((profile) => profile.name.toLocaleLowerCase("ru").includes(profileSearch.toLocaleLowerCase("ru")));
+  return matches.length ? matches.map(profileTemplate).join("") : '<div class="empty">Никого не нашли. Попробуйте другое имя.</div>';
 }
 
 function reviewCardTemplate(card) {
@@ -329,26 +408,27 @@ function renderLessonReviews() {
   profilesEl.classList.add("hidden");
   detailEl.classList.add("hidden");
   reviewsEl.classList.remove("hidden");
-  if (!lessonReviews.length) {
-    reviewsEl.innerHTML = '<div class="empty">Сейчас ничего не ждёт проверки.</div>';
-    return;
-  }
-  reviewsEl.innerHTML = lessonReviews.map(reviewTemplate).join("");
+  const heading = sectionHeading("На проверку", "Итоги уроков, домашка и новые слова");
+  reviewsEl.innerHTML = heading + (lessonReviews.length
+    ? lessonReviews.map(reviewTemplate).join("")
+    : emptyState("Всё проверено", "Новые итоги появятся здесь после обработки урока. Проверьте их и отправьте ученику.", "", "check"));
 }
 
 async function loadLessonReviews() {
   if (!initData) {
     reviewsEl.innerHTML = '<div class="error">Откройте эту страницу внутри Telegram WebApp.</div>';
-    setStatus("Нет Telegram initData");
+    setStatus("Откройте кабинет через кнопку в Telegram-боте");
     return;
   }
   setActiveMainSection("reviews");
+  const requestVersion = mainRequestVersion;
   setStatus("Загружаю уроки на проверку...");
   try {
     const data = await api("/api/teacher/lesson-reviews");
+    if (requestVersion !== mainRequestVersion) return;
     lessonReviews = data.reviews || [];
     renderLessonReviews();
-    setStatus(`На проверку: ${lessonReviews.length}`);
+    setStatus("");
   } catch (error) {
     reviewsEl.innerHTML = `<div class="error">Ошибка загрузки: ${escapeHtml(error.message)}</div>`;
     setStatus("Ошибка");
@@ -395,15 +475,17 @@ async function confirmLessonReview(lessonId, button) {
 async function loadProfiles() {
   if (!initData) {
     profilesEl.innerHTML = '<div class="error">Откройте эту страницу внутри Telegram WebApp.</div>';
-    setStatus("Нет Telegram initData");
+    setStatus("Откройте кабинет через кнопку в Telegram-боте");
     return;
   }
-  setStatus("Загружаю профили...");
+  const requestVersion = mainRequestVersion;
+  setStatus("Загружаю учеников...");
   try {
     const data = await api("/api/teacher/card-profiles");
     profiles = data.profiles || [];
+    if (requestVersion !== mainRequestVersion) return;
     renderProfiles();
-    setStatus(`Профилей: ${profiles.length}`);
+    setStatus("");
   } catch (error) {
     profilesEl.innerHTML = `<div class="error">Ошибка загрузки: ${escapeHtml(error.message)}</div>`;
     setStatus("Ошибка");
@@ -443,6 +525,7 @@ async function createLearningProfile(button) {
       body: JSON.stringify({ profile_type: profileType, name, member_names: memberNames }),
     });
     profiles = [...profiles, result.profile];
+    profileSearch = "";
     createdProfileInvites = result.students || [];
     profileFormOpen = false;
     renderProfiles();
@@ -477,7 +560,7 @@ async function loadProfileCards() {
   publishedCards = publishedData.cards || [];
   cancelAllImageOptionsRequests();
   renderSelectedProfile();
-  setStatus(`Открыт: ${selectedProfile.name}`);
+  setStatus("");
 }
 
 async function loadSelectedHomework() {
@@ -487,7 +570,7 @@ async function loadSelectedHomework() {
     const data = await api(`/api/teacher/homework?profile_id=${selectedProfile.id}`);
     selectedHomeworkItems = data.items || [];
     renderSelectedProfile();
-    setStatus(`Домашка: ${selectedProfile.name}`);
+    setStatus("");
   } catch (error) {
     selectedHomeworkItems = [];
     renderSelectedProfile();
@@ -687,9 +770,8 @@ function renderCardsTab() {
   const cardHtml = cards.length
     ? cards.map(isNewTab ? editableCardTemplate : publishedCardTemplate).join("")
     : `<div class="empty">${emptyText}</div>`;
-  const publishDisabled = draftCards.length ? "" : "disabled";
-  const publishButton = isNewTab
-    ? `<button type="button" class="primary" data-action="publish-all" ${publishDisabled}>
+  const publishButton = isNewTab && draftCards.length
+    ? `<button type="button" class="primary" data-action="publish-all">
         Опубликовать все карточки
       </button>`
     : "";
@@ -699,15 +781,11 @@ function renderCardsTab() {
 
   return `
     <div class="student-tab-content">
-      <h2>Карточки</h2>
-      <p class="lead">Новые карточки: ${draftCards.length}</p>
-      <div class="profile-meta">
-        <span class="badge badge-new">+${draftCards.length} новых слов</span>
-        <span class="badge badge-muted">${publishedCards.length} опубликовано</span>
-      </div>
+      <h2>Словарь</h2>
+      <p class="lead">${isNewTab ? "Проверьте слова перед публикацией." : "Эти слова уже доступны ученику."}</p>
       <div class="tabs">
-        <button type="button" class="${draftTabClass}" data-action="tab-draft">Новые карточки</button>
-        <button type="button" class="${publishedTabClass}" data-action="tab-published">Опубликованные</button>
+        <button type="button" class="${draftTabClass}" data-action="tab-draft">Новые карточки${draftCards.length ? ` · ${draftCards.length}` : ""}</button>
+        <button type="button" class="${publishedTabClass}" data-action="tab-published">Опубликованные${publishedCards.length ? ` · ${publishedCards.length}` : ""}</button>
       </div>
       <div id="profile-cards">${cardHtml}</div>
       ${addWordHtml}
@@ -722,13 +800,12 @@ function renderSelectedProfile() {
       ? renderLessonsTab()
       : renderCardsTab();
   detailEl.innerHTML = `
-    <button type="button" class="ghost" data-action="back-to-profiles">← Назад к ученикам и группам</button>
+    <button type="button" class="back-button" data-action="back-to-profiles">${icon("back")} Все ученики</button>
     <section class="panel student-workspace">
       <h2>${escapeHtml(selectedProfile.name)}</h2>
       <div class="tabs" aria-label="Разделы ученика">
         <button type="button" class="${studentTabClass("cards")}" data-student-tab="cards">Карточки</button>
         <button type="button" class="${studentTabClass("homework")}" data-student-tab="homework">Домашка</button>
-        <button type="button" class="${studentTabClass("lessons")}" data-student-tab="lessons">Уроки</button>
       </div>
       ${content}
     </section>`;
@@ -976,8 +1053,10 @@ profilesEl.addEventListener("click", async (event) => {
       if (actionButton.dataset.action === "show-profile-form") {
         profileFormOpen = true;
         profileFormType = "individual";
+        profileDraft = { name: "", members: "" };
         createdProfileInvites = [];
         renderProfiles();
+        profilesEl.querySelector('[name="profile_name"]')?.focus();
       }
       if (actionButton.dataset.action === "hide-profile-form") {
         profileFormOpen = false;
@@ -985,6 +1064,18 @@ profilesEl.addEventListener("click", async (event) => {
       }
       if (actionButton.dataset.action === "create-profile") {
         await createLearningProfile(actionButton);
+      }
+      if (actionButton.dataset.action === "copy-invite") {
+        const student = createdProfileInvites[Number(actionButton.dataset.inviteIndex)];
+        if (!student) return;
+        try {
+          await navigator.clipboard.writeText(student.invite_link);
+          actionButton.textContent = "Скопировано";
+          setStatus("Ссылка скопирована. Отправьте её ученику в Telegram.");
+        } catch (_) {
+          actionButton.closest("li").querySelector("[data-invite-fallback]").hidden = false;
+          setStatus("Выделите и скопируйте ссылку под именем ученика.");
+        }
       }
     } catch (error) {
       setStatus(`Ошибка: ${error.message}`);
@@ -997,8 +1088,18 @@ profilesEl.addEventListener("click", async (event) => {
   await openProfile(profileButton.dataset.profileId);
 });
 
+profilesEl.addEventListener("input", (event) => {
+  if (event.target.name !== "profile_search") return;
+  profileSearch = event.target.value;
+  document.getElementById("profile-list").innerHTML = filteredProfilesTemplate();
+});
+
 profilesEl.addEventListener("change", (event) => {
   if (!event.target.matches('[name="profile_type"]')) return;
+  profileDraft = {
+    name: profilesEl.querySelector('[name="profile_name"]').value,
+    members: profilesEl.querySelector('[name="member_names"]').value,
+  };
   profileFormType = event.target.value;
   renderProfiles();
 });
@@ -1009,6 +1110,7 @@ topTabsEl.addEventListener("click", async (event) => {
   event.preventDefault();
   if (button.dataset.mainSection === "profiles") {
     setActiveMainSection("profiles");
+    profileSearch = "";
     renderProfiles();
     return;
   }
@@ -1016,7 +1118,7 @@ topTabsEl.addEventListener("click", async (event) => {
     await loadLessonReviews();
     return;
   }
-  renderPlaceholderSection(button.textContent.trim(), "Добавим этот раздел после проверки основного процесса.");
+  renderHelp();
 });
 
 reviewsEl.addEventListener("click", async (event) => {
@@ -1069,6 +1171,7 @@ detailEl.addEventListener("click", async (event) => {
     if (button.dataset.action === "back-to-profiles") {
       cancelAllImageOptionsRequests();
       selectedProfile = null;
+      setStatus("");
       renderProfiles();
     }
     if (button.dataset.action === "tab-draft") {
@@ -1128,25 +1231,26 @@ def _page() -> str:
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>English Tutor AI — карточки</title>
+  <title>TutorHelper — кабинет преподавателя</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>{STYLE}</style>
 </head>
 <body>
   <main class="page">
-    <h1>Кабинет преподавателя</h1>
-    <p class="lead">Проверьте новые слова и отправьте итоги урока ученику.</p>
-    <div id="top-tabs" class="tabs" aria-label="Разделы преподавателя">
-      <button type="button" class="tab-active" data-main-section="profiles">👥 Ученики</button>
-      <button type="button" class="secondary" data-main-section="reviews">✨ На проверку</button>
-      <button type="button" class="secondary" data-main-section="lessons">📚 Уроки</button>
-      <button type="button" class="secondary" data-main-section="settings">⚙️ Настройки</button>
-    </div>
-    <div id="status" class="status">Загрузка...</div>
+    <header class="app-header">
+      <span class="brand-mark" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Z"/><path d="M12 5v15"/></svg></span>
+      <div><div class="brand-name">TutorHelper</div><div class="brand-caption">Кабинет преподавателя</div></div>
+    </header>
+    <div id="status" class="status" role="status" aria-live="polite">Загрузка...</div>
     <section id="profiles"></section>
     <section id="profile-detail" class="hidden"></section>
     <section id="lesson-reviews" class="hidden"></section>
   </main>
+  <nav id="top-tabs" class="bottom-nav" aria-label="Разделы преподавателя">
+    <button type="button" class="tab-active" data-main-section="profiles" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Ученики</span></button>
+    <button type="button" data-main-section="reviews"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4M9 2h6v4H9zM8 13l3 3 5-6"/></svg><span>Проверка</span></button>
+    <button type="button" data-main-section="help"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.8 9a2.3 2.3 0 0 1 4.4 1c0 1.5-2.2 1.8-2.2 3.3M12 17h.01"/></svg><span>Помощь</span></button>
+  </nav>
   <script>{SCRIPT}</script>
 </body>
 </html>"""

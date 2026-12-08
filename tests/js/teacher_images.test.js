@@ -220,10 +220,10 @@ test('teacher card UI omits hidden fields while preserving their values in updat
 });
 
 test('teacher webapp exposes lesson review section and confirmation API', () => {
-  assert.ok(pythonSource.includes('✨ На проверку'));
-  assert.ok(pythonSource.includes('👥 Ученики'));
-  assert.ok(pythonSource.includes('📚 Уроки'));
-  assert.ok(pythonSource.includes('⚙️ Настройки'));
+  assert.ok(pythonSource.includes('data-main-section="profiles"'));
+  assert.ok(pythonSource.includes('data-main-section="reviews"'));
+  assert.ok(pythonSource.includes('data-main-section="help"'));
+  assert.ok(pythonSource.includes('bottom-nav'));
   assert.ok(pythonSource.includes('/api/teacher/lesson-reviews'));
   assert.ok(pythonSource.includes('/confirm'));
   assert.ok(pythonSource.includes('Подтвердить и отправить всё'));
@@ -245,16 +245,13 @@ test('teacher lesson review embeds editable lesson cards before unified send', (
 test('teacher student detail keeps top nav stable and uses inner student tabs', () => {
   assert.ok(pythonSource.includes('data-student-tab="cards"'));
   assert.ok(pythonSource.includes('data-student-tab="homework"'));
-  assert.ok(pythonSource.includes('data-student-tab="lessons"'));
   assert.ok(pythonSource.includes('/api/teacher/homework?profile_id='));
-  assert.ok(pythonSource.includes('Новые карточки:'));
   assert.equal(browserSource.includes('Новых карточек:'), false);
   const renderSelectedProfile = extractFunction('renderSelectedProfile');
   assert.equal(renderSelectedProfile.includes('id="top-tabs"'), false);
   assert.equal(renderSelectedProfile.includes('👥 Ученики'), false);
   assert.ok(renderSelectedProfile.includes('Карточки'));
   assert.ok(renderSelectedProfile.includes('Домашка'));
-  assert.ok(renderSelectedProfile.includes('Уроки'));
 });
 
 test('teacher profiles section exposes webapp create student and group form', () => {

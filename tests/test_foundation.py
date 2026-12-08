@@ -99,12 +99,10 @@ def test_teacher_cards_webapp_page_is_available():
     assert "+ Добавить слово" in response.text
     assert "Опубликовать все карточки" in response.text
     assert "Удалить" in response.text
-    assert "Новые карточки:" in response.text
     assert 'data-student-tab="cards"' in response.text
     assert 'data-student-tab="homework"' in response.text
-    assert 'data-student-tab="lessons"' in response.text
     assert "/api/teacher/homework?profile_id=" in response.text
-    assert "Профилей пока нет" in response.text
+    assert "Здесь будут ваши ученики" in response.text
     assert 'data-action="show-add-form"' in response.text
     assert 'type="button"' in response.text
     assert "event.preventDefault()" in response.text
@@ -124,18 +122,9 @@ def test_teacher_cards_webapp_page_is_available():
     assert "border: 1px solid" in response.text
     assert "button:disabled" in response.text
     assert "archive" not in response.text
-    assert "#f7f5fa" in response.text
-    assert "#746e9f" in response.text
-    assert "#dcebe2" in response.text
-    assert "#f6e7e8" in response.text
-    assert "var(--tg-theme-" not in response.text
-    assert "--primary: #746e9f" in response.text
     assert ".badge-new" in response.text
-    assert "border-color: var(--known-border)" in response.text
     assert ".badge-muted" in response.text
-    assert "border-color: #d8d2e5" in response.text
     assert "input:focus, textarea:focus" in response.text
-    assert "rgba(116, 110, 159, 0.14)" in response.text
     assert "Заменить картинку" in response.text
     assert "Убрать картинку" in response.text
     assert "Показать ещё" in response.text
@@ -150,7 +139,6 @@ def test_teacher_cards_webapp_page_is_available():
     assert "escapeHtml(option.creator)" in response.text
     assert 'data-action="image-fallback"' not in response.text
     assert ".card-thumbnail" in response.text
-    assert "min-height: 180px" in response.text
     published_template = response.text.split("function publishedCardTemplate", maxsplit=1)[1].split(
         "function addWordPanel", maxsplit=1
     )[0]
