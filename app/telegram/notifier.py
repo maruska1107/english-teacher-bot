@@ -1,6 +1,7 @@
 from typing import Protocol
 
 import httpx
+from telegram import InlineKeyboardMarkup
 
 from app.core.config import Settings
 
@@ -10,7 +11,9 @@ def is_silent_telegram_chat(settings: Settings, chat_id: int) -> bool:
 
 
 class TelegramNotifierProtocol(Protocol):
-    async def send_message(self, chat_id: int, text: str) -> None: ...
+    async def send_message(
+        self, chat_id: int, text: str, reply_markup: InlineKeyboardMarkup | None = None
+    ) -> None: ...
 
 
 class TelegramBotNotifier:
@@ -20,12 +23,18 @@ class TelegramBotNotifier:
         self.settings = settings
         self.token = settings.telegram_bot_token.get_secret_value()
 
-    async def send_message(self, chat_id: int, text: str) -> None:
+    async def send_message(
+        self, chat_id: int, text: str, reply_markup: InlineKeyboardMarkup | None = None
+    ) -> None:
         if is_silent_telegram_chat(self.settings, chat_id):
             return
+        payload = {"chat_id": chat_id, "text": text}
+        if reply_markup is not None:
+            payload["reply_markup"] = reply_markup.to_dict()
         async with httpx.AsyncClient(timeout=20) as client:
             response = await client.post(
                 f"https://api.telegram.org/bot{self.token}/sendMessage",
-                json={"chat_id": chat_id, "text": text},
+                json=payload,
             )
             response.raise_for_status()
+

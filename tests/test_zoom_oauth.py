@@ -13,6 +13,7 @@ from app.db.session import get_db_session
 from app.main import create_app
 from app.models import User, ZoomToken
 from app.repositories.zoom_oauth_states import ZoomOAuthStateRepository
+from app.telegram.keyboards import ADD_MEETING_BUTTON
 from app.telegram.messages import ZOOM_CONNECTED_TEXT
 from app.zoom.oauth import ZoomOAuthService, ZoomTokenPayload, ZoomUserProfile
 
@@ -20,9 +21,11 @@ from app.zoom.oauth import ZoomOAuthService, ZoomTokenPayload, ZoomUserProfile
 class FakeTelegramNotifier:
     def __init__(self) -> None:
         self.messages: list[tuple[int, str]] = []
+        self.markups: list[object] = []
 
-    async def send_message(self, chat_id: int, text: str) -> None:
+    async def send_message(self, chat_id: int, text: str, reply_markup=None) -> None:
         self.messages.append((chat_id, text))
+        self.markups.append(reply_markup)
 
 
 class FakeZoomOAuthClient:
@@ -161,8 +164,13 @@ def test_zoom_callback_endpoint_saves_token_and_returns_success():
     assert fake_client.exchanged_codes == ["zoom-auth-code"]
     assert session.query(ZoomToken).filter_by(user_id=teacher.id).one().zoom_user_id == "zoom-user-1"
     assert fake_notifier.messages == [(1001, ZOOM_CONNECTED_TEXT)]
+    button = fake_notifier.markups[0].inline_keyboard[0][0]
+    assert button.text == ADD_MEETING_BUTTON
+    assert button.callback_data == "ui:add_meeting"
     confirmation_text = fake_notifier.messages[0][1]
+    assert "/add_zoom_meeting" not in confirmation_text
     assert "Zoom Web Portal" in confirmation_text
     assert "Settings → Recording" in confirmation_text
     assert "Cloud recording" in confirmation_text
     assert "Audio transcription" in confirmation_text
+
