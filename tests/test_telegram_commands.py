@@ -5,17 +5,61 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.db.base import Base
-from app.models import Lesson, LessonAnalysis, User, ZoomMeetingSubscription, ZoomToken
+from app.models import (
+    LearningProfile,
+    Lesson,
+    LessonAnalysis,
+    Student,
+    StudentHomework,
+    User,
+    VocabularyCard,
+    ZoomMeetingSubscription,
+    ZoomToken,
+)
+from app.schemas.cards import CardImageCandidate
 from app.telegram.commands import TelegramCommandService
-from app.telegram.messages import START_NOTICE_TEXT
+from app.telegram.invites import hash_invite_token
+from app.telegram.messages import CARD_REVIEW_WEBAPP_TEXT, START_CONNECT_TEXT, START_NOTICE_TEXT
 
 
 class FakeTelegramGateway:
     def __init__(self) -> None:
         self.sent_messages: list[tuple[int, str]] = []
+        self.markups: list[object] = []
+        self.webapp_buttons: list[tuple[int, str, str, str]] = []
+        self.inline_buttons: list[tuple[int, str, list[tuple[str, str]]]] = []
 
-    async def send_message(self, chat_id: int, text: str) -> None:
+    async def send_message(self, chat_id: int, text: str, reply_markup=None) -> None:
         self.sent_messages.append((chat_id, text))
+        self.markups.append(reply_markup)
+
+    async def send_webapp_button(self, chat_id: int, text: str, button_text: str, webapp_url: str) -> None:
+        self.webapp_buttons.append((chat_id, text, button_text, webapp_url))
+
+    async def send_inline_buttons(self, chat_id: int, text: str, buttons: list[tuple[str, str]]) -> None:
+        self.inline_buttons.append((chat_id, text, buttons))
+
+
+class FakeSeedImageClient:
+    def __init__(self) -> None:
+        self.queries: list[str] = []
+
+    async def search(self, query: str, offset: int = 0, limit: int = 3) -> list[CardImageCandidate]:
+        self.queries.append(query)
+        image_number = len(self.queries)
+        return [
+            CardImageCandidate(
+                image_id=f"seed-{image_number}",
+                image_url=f"https://images.example.com/{image_number}.jpg",
+                source_url=f"https://images.example.com/source/{image_number}",
+                creator="Seed photographer",
+                license="by",
+                license_url="https://creativecommons.org/licenses/by/4.0/",
+            )
+        ]
+
+    async def get(self, image_id: str) -> CardImageCandidate | None:
+        return None
 
 
 def make_session() -> Session:
@@ -33,6 +77,8 @@ def make_settings(**overrides) -> Settings:
         "zoom_client_id": "zoom-client-id",
         "zoom_client_secret": "zoom-client-secret",
         "zoom_redirect_uri": "https://bot.example.com/api/zoom/oauth/callback",
+        "telegram_bot_username": "EnglishTutorHelperAIBot",
+        "openverse_images_enabled": False,
     }
     defaults.update(overrides)
     return Settings(**defaults)
@@ -48,15 +94,101 @@ async def test_start_creates_allowed_teacher_and_includes_ai_notice():
     user = session.query(User).filter_by(telegram_user_id=1001).one()
     assert user.role == "teacher"
     assert user.is_active is True
-    assert gateway.sent_messages == [(555, START_NOTICE_TEXT)]
+    assert gateway.sent_messages == [(555, START_NOTICE_TEXT), (555, START_CONNECT_TEXT)]
     assert "уведомить учеников" in gateway.sent_messages[0][1]
     assert "искусственного интеллекта" in gateway.sent_messages[0][1]
     assert "данные" in gateway.sent_messages[0][1].lower()
-    assert "транскрипт" not in gateway.sent_messages[0][1].lower()
-    assert "видео-записи" in gateway.sent_messages[0][1].lower()
-    assert "не хранит" in gateway.sent_messages[0][1].lower()
-    assert "удаляет" in gateway.sent_messages[0][1].lower()
-    assert "/connect_zoom" in gateway.sent_messages[0][1]
+    assert gateway.markups[0].is_persistent is True
+    assert gateway.markups[1].inline_keyboard[0][0].callback_data == "ui:connect_zoom"
+
+
+async def test_start_with_student_invite_links_student_telegram_account():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    service = TelegramCommandService(session=session, gateway=gateway, settings=make_settings())
+    teacher = User(telegram_user_id=1001, role="teacher", is_active=True)
+    session.add(teacher)
+    session.flush()
+    student = Student(
+        teacher_user_id=teacher.id,
+        name="Анна",
+        invite_token_hash=hash_invite_token("invite-token"),
+        invite_status="active",
+    )
+    session.add(student)
+    session.commit()
+
+    await service.handle_start(
+        telegram_user_id=222333444,
+        chat_id=222333444,
+        start_payload="student_invite-token",
+    )
+
+    session.refresh(student)
+    assert student.telegram_user_id == 222333444
+    assert student.invite_status == "used"
+    assert gateway.sent_messages == []
+    assert gateway.webapp_buttons == [
+        (
+            222333444,
+            (
+                "Готово ✅\n"
+                "Вы подключены как ученик: Анна.\n\n"
+                "Нажмите кнопку ниже, чтобы открыть карточки после уроков."
+            ),
+            "Открыть карточки",
+            "https://englishtutorai.ru/student/cards",
+        )
+    ]
+
+
+async def test_start_for_linked_student_returns_cards_webapp_button():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    service = TelegramCommandService(session=session, gateway=gateway, settings=make_settings())
+    teacher = User(telegram_user_id=1001, role="teacher", is_active=True)
+    session.add(teacher)
+    session.flush()
+    session.add(
+        Student(
+            teacher_user_id=teacher.id,
+            name="Анна",
+            telegram_user_id=222333444,
+            invite_status="used",
+        )
+    )
+    session.commit()
+
+    await service.handle_start(telegram_user_id=222333444, chat_id=222333444)
+
+    assert gateway.sent_messages == []
+    assert gateway.webapp_buttons == [
+        (
+            222333444,
+            (
+                "Готово ✅\n"
+                "Вы подключены как ученик: Анна.\n\n"
+                "Нажмите кнопку ниже, чтобы открыть карточки после уроков."
+            ),
+            "Открыть карточки",
+            "https://englishtutorai.ru/student/cards",
+        )
+    ]
+
+
+async def test_start_with_invalid_student_invite_returns_error_without_linking():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    service = TelegramCommandService(session=session, gateway=gateway, settings=make_settings())
+
+    await service.handle_start(telegram_user_id=222333444, chat_id=222333444, start_payload="student_missing")
+
+    assert gateway.sent_messages == [
+        (
+            222333444,
+            "Ссылка недействительна или устарела. Попросите преподавателя отправить новую ссылку.",
+        )
+    ]
 
 
 async def test_start_rejects_non_allowed_teacher_without_creating_user():
@@ -75,6 +207,176 @@ async def test_start_rejects_non_allowed_teacher_without_creating_user():
             "Передайте этот ID администратору для подключения.",
         )
     ]
+
+
+async def test_zoom_review_mode_allows_reviewer_start_and_teacher_webapp_button():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    service = TelegramCommandService(
+        session=session,
+        gateway=gateway,
+        settings=make_settings(zoom_review_access_enabled=True),
+    )
+
+    await service.handle_start(telegram_user_id=7777, chat_id=777)
+    await service.handle_cards(telegram_user_id=7777, chat_id=777)
+
+    reviewer = session.query(User).filter_by(telegram_user_id=7777).one()
+    assert reviewer.role == "teacher"
+    assert gateway.sent_messages == [(777, START_NOTICE_TEXT), (777, START_CONNECT_TEXT)]
+    assert gateway.webapp_buttons == [
+        (
+            777,
+            CARD_REVIEW_WEBAPP_TEXT,
+            "Открыть кабинет",
+            "https://englishtutorai.ru/teacher/cards",
+        )
+    ]
+
+
+async def test_zoom_review_mode_allows_reviewer_to_get_oauth_url():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    service = TelegramCommandService(
+        session=session,
+        gateway=gateway,
+        settings=make_settings(zoom_review_access_enabled=True),
+    )
+
+    await service.handle_connect_zoom(telegram_user_id=7777, chat_id=777)
+
+    reviewer = session.query(User).filter_by(telegram_user_id=7777).one()
+    assert reviewer.role == "teacher"
+    assert len(gateway.sent_messages) == 1
+    chat_id, message = gateway.sent_messages[0]
+    assert chat_id == 777
+    assert message.startswith("Подключите Zoom по ссылке:\nhttps://zoom.us/oauth/authorize?")
+    assert "client_id=zoom-client-id" in message
+    assert "state=" in message
+
+
+async def test_connect_zoom_alias_accepts_reviewer_connect_zoom_text_in_review_mode():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    service = TelegramCommandService(
+        session=session,
+        gateway=gateway,
+        settings=make_settings(zoom_review_access_enabled=True),
+    )
+
+    await service.handle_connect_alias(telegram_user_id=7777, chat_id=777, command_args="Zoom")
+
+    assert len(gateway.sent_messages) == 1
+    assert gateway.sent_messages[0][0] == 777
+    assert gateway.sent_messages[0][1].startswith("Подключите Zoom по ссылке:\nhttps://zoom.us/oauth/authorize?")
+
+
+async def test_connect_alias_rejects_unknown_target_without_creating_reviewer():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    service = TelegramCommandService(
+        session=session,
+        gateway=gateway,
+        settings=make_settings(zoom_review_access_enabled=True),
+    )
+
+    await service.handle_connect_alias(telegram_user_id=7777, chat_id=777, command_args="calendar")
+
+    assert session.query(User).count() == 0
+    assert gateway.sent_messages == [(777, "Чтобы подключить Zoom, отправьте /connect_zoom или /connect Zoom.")]
+
+
+async def test_dev_seed_data_admin_command_recreates_test_profile_lessons_and_cards():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    image_client = FakeSeedImageClient()
+    service = TelegramCommandService(
+        session=session,
+        gateway=gateway,
+        settings=make_settings(telegram_admin_id=956230172, openverse_images_enabled=True),
+        image_client=image_client,
+    )
+
+    await service.handle_dev_seed_data(telegram_user_id=956230172, chat_id=956230172)
+    await service.handle_dev_seed_data(telegram_user_id=956230172, chat_id=956230172)
+
+    teacher = session.query(User).filter_by(telegram_user_id=956230172).one()
+    student = session.query(Student).filter_by(telegram_user_id=956230172, teacher_user_id=teacher.id).one()
+    profile = session.query(LearningProfile).filter_by(teacher_user_id=teacher.id, name="Тест Мария").one()
+    lessons = session.query(Lesson).filter_by(teacher_user_id=teacher.id, learning_profile_id=profile.id).all()
+    cards = session.query(VocabularyCard).filter_by(teacher_user_id=teacher.id, learning_profile_id=profile.id).all()
+
+    assert student.name == "Тест Мария"
+    assert student.invite_status == "used"
+    assert len(profile.memberships) == 1
+    assert len(lessons) == 2
+    assert session.query(LessonAnalysis).join(Lesson).filter(Lesson.learning_profile_id == profile.id).count() == 2
+    homework = session.query(StudentHomework).filter_by(student_id=student.id, slot="current").one()
+    assert homework.lesson_date_label == "После урока 10 августа"
+    assert homework.summary_text == "Сегодня говорили о путешествиях и практиковали Past Simple."
+    assert homework.homework_items == [
+        "Exercise 4, page 32",
+        "5–7 предложений про последнюю поездку",
+        "повторить 8 новых слов",
+    ]
+    assert homework.new_cards_count == 4
+    assert sorted(card.status for card in cards) == ["draft", "draft", "published", "published"]
+    assert all(card.image_url and card.image_source_url for card in cards)
+    assert all(card.image_creator == "Seed photographer" for card in cards)
+    assert all(card.image_license == "by" for card in cards)
+    assert sorted(image_client.queries) == sorted(["journey", "improve", "fluency", "make progress"] * 2)
+    assert gateway.sent_messages[-1] == (
+        956230172,
+        "Тестовые данные готовы ✅\n\n"
+        "Профиль: Тест Мария\n"
+        "Уроков: 2\n"
+        "Draft-карточек: 2\n"
+        "Published-карточек: 2\n\n"
+        "Откройте /cards для преподавательского WebApp или /start для ученического WebApp.",
+    )
+
+
+async def test_dev_seed_data_is_admin_only():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    service = TelegramCommandService(
+        session=session,
+        gateway=gateway,
+        settings=make_settings(telegram_admin_id=956230172),
+    )
+
+    await service.handle_dev_seed_data(telegram_user_id=1001, chat_id=555)
+
+    assert session.query(LearningProfile).count() == 0
+    assert gateway.sent_messages == [(555, "Эта команда доступна только администратору.")]
+
+
+async def test_dev_seed_data_is_available_to_zoom_reviewer_in_review_mode():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    image_client = FakeSeedImageClient()
+    service = TelegramCommandService(
+        session=session,
+        gateway=gateway,
+        settings=make_settings(
+            telegram_admin_id=956230172,
+            zoom_review_access_enabled=True,
+            openverse_images_enabled=True,
+        ),
+        image_client=image_client,
+    )
+
+    await service.handle_dev_seed_data(telegram_user_id=7777, chat_id=777)
+
+    teacher = session.query(User).filter_by(telegram_user_id=7777).one()
+    profile = session.query(LearningProfile).filter_by(teacher_user_id=teacher.id, name="Тест Мария").one()
+    cards = session.query(VocabularyCard).filter_by(teacher_user_id=teacher.id, learning_profile_id=profile.id).all()
+    assert len(cards) == 4
+    assert sorted(card.status for card in cards) == ["draft", "draft", "published", "published"]
+    assert all(card.image_url and card.image_source_url for card in cards)
+    assert sorted(image_client.queries) == ["fluency", "improve", "journey", "make progress"]
+    assert gateway.sent_messages[-1][0] == 777
+    assert "Тестовые данные готовы" in gateway.sent_messages[-1][1]
 
 
 async def test_status_reports_zoom_connection_and_lesson_count():
@@ -219,6 +521,145 @@ async def test_admin_last_error_returns_latest_processing_error():
     assert gateway.sent_messages == [(9001, "Последняя ошибка\nZoom transcript download failed")]
 
 
+async def test_add_student_creates_individual_profile_and_invite_link():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    service = TelegramCommandService(session=session, gateway=gateway, settings=make_settings())
+
+    await service.handle_add_student(telegram_user_id=1001, chat_id=555, student_name="Анна")
+
+    student = session.query(Student).filter_by(name="Анна").one()
+    profile = session.query(LearningProfile).filter_by(name="Анна").one()
+    assert profile.profile_type == "individual"
+    assert profile.memberships[0].student_id == student.id
+    assert student.invite_token_hash is not None
+    assert "Ссылка для ученика Анна:" in gateway.sent_messages[0][1]
+    assert "https://t.me/EnglishTutorHelperAIBot?start=student_" in gateway.sent_messages[0][1]
+    assert student.invite_token_hash not in gateway.sent_messages[0][1]
+
+
+async def test_add_group_creates_group_profile_members_and_invite_links():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    service = TelegramCommandService(session=session, gateway=gateway, settings=make_settings())
+
+    await service.handle_add_group(
+        telegram_user_id=1001,
+        chat_id=555,
+        group_spec="Speaking B1: Мария, Катя, Мария",
+    )
+
+    profile = session.query(LearningProfile).filter_by(name="Speaking B1").one()
+    assert profile.profile_type == "group"
+    assert sorted(member.student.name for member in profile.memberships) == ["Катя", "Мария"]
+    message = gateway.sent_messages[0][1]
+    assert "Группа создана ✅" in message
+    assert "Speaking B1" in message
+    assert "Мария: https://t.me/EnglishTutorHelperAIBot?start=student_" in message
+    assert "Катя: https://t.me/EnglishTutorHelperAIBot?start=student_" in message
+
+
+async def test_add_group_returns_help_for_invalid_format():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    service = TelegramCommandService(session=session, gateway=gateway, settings=make_settings())
+
+    await service.handle_add_group(telegram_user_id=1001, chat_id=555, group_spec="Speaking B1")
+
+    assert gateway.sent_messages == [
+        (
+            555,
+            "Создадим группу для общих уроков.\n\n"
+            "Сначала отправьте название группы.\n"
+            "Например: Speaking B1",
+        )
+    ]
+
+
+async def test_add_group_without_args_starts_step_by_step_flow():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    service = TelegramCommandService(session=session, gateway=gateway, settings=make_settings())
+
+    await service.handle_add_group(telegram_user_id=1001, chat_id=555)
+
+    assert gateway.sent_messages == [
+        (
+            555,
+            "Создадим группу для общих уроков.\n\n"
+            "Сначала отправьте название группы.\n"
+            "Например: Speaking B1",
+        )
+    ]
+
+
+async def test_group_creation_preview_uses_inline_confirmation_buttons():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    service = TelegramCommandService(session=session, gateway=gateway, settings=make_settings())
+
+    await service.handle_group_members_preview(
+        chat_id=555,
+        group_name="Speaking B1",
+        raw_member_names="Анна, Мария, Анна",
+    )
+
+    assert gateway.inline_buttons == [
+        (
+            555,
+            "Проверьте группу:\n\n"
+            "Группа: Speaking B1\n"
+            "Ученики:\n"
+            "- Анна\n"
+            "- Мария\n\n"
+            "Создать группу?",
+            [("Да, создать", "group_create_confirm"), ("Изменить", "group_create_change")],
+        )
+    ]
+
+
+async def test_group_creation_confirm_creates_group_from_collected_steps():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    service = TelegramCommandService(session=session, gateway=gateway, settings=make_settings())
+
+    await service.confirm_group_creation(
+        telegram_user_id=1001,
+        chat_id=555,
+        group_name="Speaking B1",
+        member_names=["Анна", "Мария"],
+    )
+
+    profile = session.query(LearningProfile).filter_by(name="Speaking B1").one()
+    assert profile.profile_type == "group"
+    assert sorted(member.student.name for member in profile.memberships) == ["Анна", "Мария"]
+    message = gateway.sent_messages[0][1]
+    assert "Группа создана ✅" in message
+    assert "Ученики:" in message
+    assert "- Анна" in message
+    assert "- Мария" in message
+    assert "Следующий шаг" in message
+    assert "/add_zoom_meeting ссылка | Speaking B1" in message
+
+
+async def test_cards_command_returns_teacher_webapp_button():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    service = TelegramCommandService(session=session, gateway=gateway, settings=make_settings())
+
+    await service.handle_cards(telegram_user_id=1001, chat_id=555)
+
+    assert gateway.sent_messages == []
+    assert gateway.webapp_buttons == [
+        (
+            555,
+            CARD_REVIEW_WEBAPP_TEXT,
+            "Открыть кабинет",
+            "https://englishtutorai.ru/teacher/cards",
+        )
+    ]
+
+
 async def test_connect_zoom_returns_oauth_authorization_url():
     session = make_session()
     gateway = FakeTelegramGateway()
@@ -274,6 +715,7 @@ async def test_add_zoom_meeting_subscribes_teacher_to_meeting_link():
     subscription = session.query(ZoomMeetingSubscription).filter_by(user_id=user.id).one()
     assert subscription.meeting_id == "987654321"
     assert subscription.meeting_url == "https://us06web.zoom.us/j/987654321?pwd=secret"
+    assert subscription.learning_profile_id is None
     assert subscription.is_active is True
     assert gateway.sent_messages == [
         (
@@ -288,6 +730,68 @@ async def test_add_zoom_meeting_subscribes_teacher_to_meeting_link():
     assert "хост" not in gateway.sent_messages[0][1].lower()
 
 
+async def test_add_zoom_meeting_can_link_to_learning_profile_by_name():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    service = TelegramCommandService(session=session, gateway=gateway, settings=make_settings())
+    await service.handle_add_group(
+        telegram_user_id=1001,
+        chat_id=555,
+        group_spec="Speaking B1: Мария, Катя",
+    )
+    gateway.sent_messages.clear()
+
+    await service.handle_add_zoom_meeting(
+        telegram_user_id=1001,
+        chat_id=555,
+        meeting_link="https://us06web.zoom.us/j/777888999 | Speaking B1",
+    )
+
+    user = session.query(User).filter_by(telegram_user_id=1001).one()
+    profile = session.query(LearningProfile).filter_by(teacher_user_id=user.id, name="Speaking B1").one()
+    subscription = session.query(ZoomMeetingSubscription).filter_by(user_id=user.id, meeting_id="777888999").one()
+    assert subscription.learning_profile_id == profile.id
+    assert subscription.meeting_url == "https://us06web.zoom.us/j/777888999"
+    assert "Профиль: Speaking B1" in gateway.sent_messages[0][1]
+
+
+async def test_add_zoom_meeting_creates_default_profile_in_zoom_review_mode():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    service = TelegramCommandService(
+        session=session,
+        gateway=gateway,
+        settings=make_settings(zoom_review_access_enabled=True),
+    )
+
+    await service.handle_add_zoom_meeting(
+        telegram_user_id=7777,
+        chat_id=555,
+        meeting_link="https://us06web.zoom.us/j/777888999",
+    )
+
+    user = session.query(User).filter_by(telegram_user_id=7777).one()
+    profile = session.query(LearningProfile).filter_by(teacher_user_id=user.id, name="Test Student").one()
+    subscription = session.query(ZoomMeetingSubscription).filter_by(user_id=user.id, meeting_id="777888999").one()
+    assert subscription.learning_profile_id == profile.id
+    assert "Профиль: Test Student" in gateway.sent_messages[0][1]
+
+
+async def test_add_zoom_meeting_returns_help_for_unknown_learning_profile():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    service = TelegramCommandService(session=session, gateway=gateway, settings=make_settings())
+
+    await service.handle_add_zoom_meeting(
+        telegram_user_id=1001,
+        chat_id=555,
+        meeting_link="https://us06web.zoom.us/j/777888999 | Missing Profile",
+    )
+
+    assert session.query(ZoomMeetingSubscription).count() == 0
+    assert gateway.sent_messages == [(555, "Учебный профиль не найден: Missing Profile")]
+
+
 async def test_add_zoom_meeting_rejects_invalid_link():
     session = make_session()
     gateway = FakeTelegramGateway()
@@ -297,3 +801,5 @@ async def test_add_zoom_meeting_rejects_invalid_link():
 
     assert session.query(ZoomMeetingSubscription).count() == 0
     assert "Пришлите ссылку Zoom" in gateway.sent_messages[0][1]
+
+

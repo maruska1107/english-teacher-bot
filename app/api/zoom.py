@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.db.session import get_db_session
 from app.services.lesson_processing import LessonProcessingService
-from app.telegram.messages import ZOOM_CONNECTED_TEXT
+from app.telegram.keyboards import next_step
+from app.telegram.messages import ZOOM_CONNECTED_TEXT, ZOOM_CONNECTED_WEBAPP_TEXT
 from app.telegram.notifier import TelegramBotNotifier, TelegramNotifierProtocol
 from app.zoom.oauth import ZoomOAuthClient, ZoomOAuthClientProtocol, ZoomOAuthService
 from app.zoom.webhook_security import encrypted_url_validation_token, verify_zoom_webhook_signature
@@ -52,7 +53,13 @@ async def zoom_oauth_callback(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid or expired OAuth state",
         ) from exc
-    await notifier.send_message(token.user.telegram_user_id, ZOOM_CONNECTED_TEXT)
+    await notifier.send_message(token.user.telegram_user_id, ZOOM_CONNECTED_TEXT, reply_markup=next_step(True))
+    await notifier.send_webapp_button(
+        token.user.telegram_user_id,
+        ZOOM_CONNECTED_WEBAPP_TEXT,
+        "Открыть кабинет",
+        "https://englishtutorai.ru/teacher/cards",
+    )
     return {"status": "connected"}
 
 
@@ -65,13 +72,8 @@ async def zoom_webhook(
     x_zm_request_timestamp: Annotated[str | None, Header()] = None,
     x_zm_signature: Annotated[str | None, Header()] = None,
 ) -> dict[str, str]:
-    body = await verify_zoom_webhook_signature(
-        request=request,
-        settings=settings,
-        x_zm_request_timestamp=x_zm_request_timestamp,
-        x_zm_signature=x_zm_signature,
-    )
-    payload = json.loads(body)
+    raw_body = await request.body()
+    payload = json.loads(raw_body)
     event_type = payload.get("event")
 
     if event_type == "endpoint.url_validation":
@@ -85,10 +87,21 @@ async def zoom_webhook(
             ),
         }
 
-    if event_type == "recording.completed":
+    body = await verify_zoom_webhook_signature(
+        request=request,
+        settings=settings,
+        x_zm_request_timestamp=x_zm_request_timestamp,
+        x_zm_signature=x_zm_signature,
+    )
+    payload = json.loads(body)
+    event_type = payload.get("event")
+
+    if event_type in {"recording.completed", "recording.transcript_completed"}:
         result = ZoomWebhookService(session).handle_recording_completed(payload)
         if settings.auto_process_zoom_webhook_lessons and result.lesson is not None:
-            await lesson_processor.process_lesson(result.lesson.id)
+            await lesson_processor.process_lesson(result.lesson.id, zoom_download_token=result.download_token)
         return {"status": result.status}
 
     return {"status": "ignored"}
+
+

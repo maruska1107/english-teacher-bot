@@ -1,3 +1,4 @@
+import asyncio
 import json
 from typing import Protocol
 
@@ -6,9 +7,17 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.models import Lesson, LessonAnalysis
+from app.models import Lesson, LessonAnalysis, VocabularyCard
 from app.prompts.lesson_analysis import LESSON_ANALYSIS_PROMPT_TEMPLATE, PROMPT_VERSION
+from app.repositories.vocabulary_cards import VocabularyCardRepository
 from app.schemas.analysis import LessonAnalysisResult
+from app.services.openverse_images import (
+    OpenverseImageClient,
+    OpenverseImageClientProtocol,
+    build_image_query,
+    lookup_card_image,
+    persist_card_image_result,
+)
 
 
 class LLMJsonClient(Protocol):
@@ -39,10 +48,17 @@ class OpenAIJsonClient:
 
 
 class AnalysisService:
-    def __init__(self, session: Session, settings: Settings, llm_client: LLMJsonClient | None = None) -> None:
+    def __init__(
+        self,
+        session: Session,
+        settings: Settings,
+        llm_client: LLMJsonClient | None = None,
+        image_client: OpenverseImageClientProtocol | None = None,
+    ) -> None:
         self.session = session
         self.settings = settings
         self.llm_client = llm_client or OpenAIJsonClient(settings)
+        self.image_client = image_client
 
     async def analyze_lesson(self, lesson_id: int) -> LessonAnalysis:
         lesson = self.session.get(Lesson, lesson_id)
@@ -52,13 +68,17 @@ class AnalysisService:
             self._mark_failed(lesson, "Lesson transcript is empty")
             raise ValueError("Lesson transcript is empty")
 
-        prompt = LESSON_ANALYSIS_PROMPT_TEMPLATE.format(transcript=lesson.transcript)
+        prompt = LESSON_ANALYSIS_PROMPT_TEMPLATE.format(
+            profile_context=self._profile_context(lesson),
+            addressing_rules=self._addressing_rules(lesson),
+            transcript=lesson.transcript,
+        )
         last_error: Exception | None = None
         for _attempt in range(2):
             raw_response = await self.llm_client.complete_json(prompt)
             try:
                 result = LessonAnalysisResult.model_validate(json.loads(raw_response))
-                return self._save_analysis(lesson, result)
+                return await self._save_analysis(lesson, result)
             except (json.JSONDecodeError, ValidationError) as exc:
                 last_error = exc
 
@@ -66,7 +86,7 @@ class AnalysisService:
         self._mark_failed(lesson, message)
         raise ValueError(message)
 
-    def _save_analysis(self, lesson: Lesson, result: LessonAnalysisResult) -> LessonAnalysis:
+    async def _save_analysis(self, lesson: Lesson, result: LessonAnalysisResult) -> LessonAnalysis:
         teacher_report = self._build_teacher_report(result)
         existing = lesson.analysis
         if existing is None:
@@ -86,10 +106,72 @@ class AnalysisService:
             analysis.student_message = result.student_message
             analysis.model = self.settings.openai_model
             analysis.prompt_version = PROMPT_VERSION
+        new_cards = self._save_draft_vocabulary_cards(lesson, result)
+        image_queries = [(card, build_image_query(card)) for card in new_cards]
         lesson.processing_status = "analyzed"
         lesson.processing_error = None
         self.session.commit()
+        await self._enrich_new_cards(image_queries)
         return analysis
+
+    def _save_draft_vocabulary_cards(
+        self, lesson: Lesson, result: LessonAnalysisResult
+    ) -> list[VocabularyCard]:
+        if lesson.learning_profile_id is None or not result.vocabulary_cards:
+            return []
+        return VocabularyCardRepository(self.session).create_draft_cards(
+            teacher_user_id=lesson.teacher_user_id,
+            learning_profile_id=lesson.learning_profile_id,
+            lesson_id=lesson.id,
+            cards=[card.model_dump(mode="json") for card in result.vocabulary_cards],
+        )
+
+    async def _enrich_new_cards(self, card_queries: list[tuple[VocabularyCard, str]]) -> None:
+        if not card_queries or not self.settings.openverse_images_enabled:
+            return
+        semaphore = asyncio.Semaphore(self.settings.openverse_batch_concurrency)
+
+        async def lookup(query: str, client: OpenverseImageClientProtocol):
+            async with semaphore:
+                return await lookup_card_image(query, self.settings, client)
+
+        async def lookup_and_persist(client: OpenverseImageClientProtocol) -> None:
+            results = await asyncio.gather(*(lookup(query, client) for _, query in card_queries))
+            for (card, _), (query, candidate) in zip(card_queries, results, strict=True):
+                persist_card_image_result(self.session, card, query, candidate)
+
+        if self.image_client is not None:
+            await lookup_and_persist(self.image_client)
+        else:
+            async with OpenverseImageClient(self.settings) as client:
+                await lookup_and_persist(client)
+
+    def _profile_context(self, lesson: Lesson) -> str:
+        profile = lesson.learning_profile
+        if profile is None:
+            return "Profile type: unknown\nProfile name: unknown"
+        member_names = [membership.student.name for membership in profile.memberships]
+        lines = [f"Profile type: {profile.profile_type}", f"Profile name: {profile.name}"]
+        if profile.profile_type == "group":
+            members = ", ".join(member_names) if member_names else "not listed"
+            lines.append(f"Group members: {members}")
+        elif member_names:
+            lines.append(f"Student name: {member_names[0]}")
+        return "\n".join(lines)
+
+    def _addressing_rules(self, lesson: Lesson) -> str:
+        profile = lesson.learning_profile
+        if profile is not None and profile.profile_type == "group":
+            return (
+                "This is a group lesson. In student_message and homework wording, use plural/collective Russian "
+                "address: вы, вам, ваш, ребята, группа. Do not use singular Russian "
+                "ты/тебе/твой/твоя/твоё/твои. Do not create per-student feedback unless the transcript "
+                "explicitly requires it; summarize the lesson for the whole group."
+            )
+        return (
+            "This is an individual lesson. In student_message and homework wording, you may use singular Russian "
+            "ты/тебе/твой when it sounds natural."
+        )
 
     def _mark_failed(self, lesson: Lesson, message: str) -> None:
         lesson.processing_status = "failed"
@@ -113,3 +195,4 @@ class AnalysisService:
 
     def _bullet_list(self, items: list[str]) -> str:
         return "\n".join(f"- {item}" for item in items) if items else "- Нет данных"
+

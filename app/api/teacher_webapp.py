@@ -1,0 +1,1266 @@
+# ruff: noqa: E501
+from fastapi import APIRouter
+from fastapi.responses import HTMLResponse
+
+router = APIRouter()
+
+STYLE = """
+:root {
+  color-scheme: light;
+  --page-bg: #f7f8fc; --surface: #fff; --text: #25283e; --muted: #73788c;
+  --border: #e8eaf2; --primary: #7963c8; --primary-border: #6b55b9;
+  --primary-soft: #f0ecfa; --primary-soft-text: #6b55ad;
+  --known-bg: #ecf7f1; --known-text: #38745b; --known-border: #d7eddf;
+  --danger-bg: #fff0f2; --danger-text: #aa4058; --danger-border: #f3dbe1;
+}
+* { box-sizing: border-box; }
+[hidden], .hidden { display: none !important; }
+html { min-height: 100%; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--page-bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 16px; line-height: 1.5; }
+button, input, textarea { font: inherit; -webkit-tap-highlight-color: transparent; }
+button { min-height: 44px; border: 1px solid var(--border); border-radius: 13px; padding: 11px 16px;
+  background: var(--surface); color: var(--text); font-weight: 600; cursor: pointer; touch-action: manipulation; }
+button:disabled { opacity: .46; cursor: not-allowed; }
+button:focus-visible, a:focus-visible { outline: 3px solid #bcaeec; outline-offset: 3px; }
+button:active:not(:disabled) { transform: translateY(1px); }
+.icon { width: 22px; height: 22px; flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+.page { width: min(100%, 760px); margin: 0 auto; padding: 0 20px calc(110px + env(safe-area-inset-bottom)); }
+.app-header { display: flex; align-items: center; gap: 11px; padding: 25px 0 27px; }
+.brand-mark { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px;
+  color: #fff; background: var(--primary); box-shadow: 0 5px 13px #7963c822; }
+.brand-mark .icon { width: 25px; height: 25px; }
+.brand-name { font-size: 19px; line-height: 1.2; font-weight: 750; letter-spacing: -.5px; }
+.brand-caption { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.workspace-label { margin-left: auto; font-size: 11px; color: var(--primary-soft-text);
+  background: var(--primary-soft); padding: 6px 9px; border-radius: 8px; }
+h1, h2, h3, p { overflow-wrap: anywhere; }
+h1 { margin: 0; font-size: 27px; line-height: 1.25; letter-spacing: -.7px; }
+h2 { margin: 0 0 10px; font-size: 20px; line-height: 1.3; letter-spacing: -.35px; }
+h3 { margin: 18px 0 8px; font-size: 17px; }
+p { margin: 0 0 14px; }
+.lead { color: var(--muted); font-size: 14px; line-height: 1.6; margin-bottom: 16px; }
+.section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 22px; }
+.section-heading p { color: var(--muted); font-size: 14px; margin: 7px 0 0; }
+.heading-line { display: flex; align-items: center; gap: 10px; }
+.count-pill { display: inline-flex; min-width: 25px; justify-content: center; border-radius: 8px;
+  padding: 2px 7px; font-size: 12px; font-weight: 650; color: var(--primary-soft-text); background: var(--primary-soft); }
+.section-add { display: inline-flex; align-items: center; gap: 5px; padding: 10px 12px; font-size: 14px; }
+.primary { background: var(--primary); color: #fff; border-color: var(--primary); box-shadow: 0 4px 10px #7963c818; }
+.secondary { background: var(--primary-soft); color: var(--primary-soft-text); border-color: transparent; }
+.danger { background: var(--danger-bg); color: var(--danger-text); border-color: var(--danger-border); }
+.ghost { background: transparent; color: var(--muted); border-color: var(--border); }
+.panel, .card { padding: 20px; margin: 0 0 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 20px; }
+.profile-list { display: grid; gap: 10px; }
+.profile-card { display: flex; width: 100%; align-items: center; gap: 14px; text-align: left;
+  padding: 17px 16px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); }
+.profile-card:hover { border-color: #d5ccec; }
+.profile-avatar { width: 48px; height: 48px; display: grid; place-items: center; flex-shrink: 0;
+  border-radius: 16px; background: #eee9fb; color: #7b65b8; font-size: 18px; font-weight: 650; }
+.profile-card:nth-child(3n+2) .profile-avatar { background: #e8f3ee; color: #51856c; }
+.profile-card:nth-child(3n+3) .profile-avatar { background: #fff0e6; color: #ab7d56; }
+.profile-info { flex: 1; min-width: 0; }
+.profile-info h2 { font-size: 16px; margin: 0 0 3px; letter-spacing: -.15px; }
+.profile-info span { font-size: 13px; font-weight: 400; color: var(--muted); }
+.profile-card > .icon { width: 19px; color: #a4a8ba; }
+.profile-meta { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.badge { display: inline-flex; padding: 4px 9px; border-radius: 8px; font-size: 12px; font-weight: 600; }
+.badge-new { color: var(--known-text); background: var(--known-bg); }
+.badge-muted { color: var(--primary-soft-text); background: var(--primary-soft); }
+.empty-state { text-align: center; padding: 36px 22px 30px; border: 1px solid var(--border);
+  background: var(--surface); border-radius: 24px; }
+.empty-illustration { position: relative; width: 120px; height: 105px; margin: 0 auto 23px;
+  display: grid; place-items: center; }
+.empty-illustration::before { content: ""; position: absolute; width: 94px; height: 94px;
+  border-radius: 50%; background: #f2eefb; }
+.empty-tile { position: absolute; width: 67px; height: 76px; border: 1px solid #e6dff5;
+  border-radius: 18px; background: #fbf9ff; transform: rotate(-13deg); left: 10px; top: 16px; }
+.empty-tile.front { left: 41px; top: 12px; transform: rotate(9deg); display: grid; place-items: center;
+  background: #fff; box-shadow: 0 8px 15px #72618c0d; color: #9c87d6; }
+.empty-tile .icon { width: 32px; height: 32px; transform: rotate(-9deg); }
+.empty-state h2 { font-size: 20px; margin-bottom: 10px; }
+.empty-state p { max-width: 330px; margin: 0 auto 23px; font-size: 14px; color: var(--muted); line-height: 1.65; }
+.empty-state .primary { display: inline-flex; gap: 8px; align-items: center; min-height: 48px; padding: 12px 20px; }
+.empty, .error { border-radius: 14px; padding: 20px; background: #f3f4f9; color: var(--muted); font-size: 14px; }
+.error { background: var(--danger-bg); color: var(--danger-text); }
+.status { padding: 12px 15px; margin: 0 0 18px; border-radius: 12px; font-size: 13px;
+  color: var(--primary-soft-text); background: var(--primary-soft); }
+.search-field { position: relative; display: flex; align-items: center; margin-bottom: 16px; }
+.search-field > .icon { position: absolute; left: 14px; width: 19px; color: #9b9fb1; }
+.search-field input { margin: 0; padding: 12px 14px 12px 43px; border-radius: 14px; background: #f0f1f7; border-color: transparent; }
+input, textarea { width: 100%; min-width: 0; min-height: 46px; border: 1px solid var(--border);
+  border-radius: 12px; padding: 11px 13px; background: #fff; color: var(--text); outline: none; font-size: 16px; }
+input::placeholder, textarea::placeholder { color: #a0a4b5; }
+input:focus, textarea:focus { border-color: #a38ddf; box-shadow: 0 0 0 3px #7963c812; }
+label { display: block; font-size: 14px; font-weight: 500; color: #62677e; margin: 16px 0 7px; }
+input[type="radio"] { width: 17px; min-height: 17px; margin: 0 7px 0 0; accent-color: var(--primary); }
+textarea { min-height: 86px; resize: vertical; }
+.actions { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 18px; }
+.actions label { display: flex; align-items: center; margin: 0; padding: 11px 15px; background: #f6f4fb; border-radius: 11px; font-size: 14px; }
+.actions > .primary { flex-grow: 1; }
+.profile-member-fields { margin-top: 8px; }
+.invite-links { padding-left: 18px; }
+.invite-links li { margin-bottom: 15px; }
+.invite-links { list-style: none; padding: 0; margin-bottom: 0; }
+.invite-links li:last-child { margin-bottom: 0; }
+.invite-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.invite-row strong { display: block; font-size: 15px; }
+.invite-row .invite-caption { font-size: 12px; color: var(--muted); }
+.invite-row button { font-size: 12px; padding: 9px 11px; }
+.invite-row code { grid-column: 1 / -1; }
+.invite-links code { display: block; overflow-wrap: anywhere; font-size: 13px; margin-top: 6px; color: var(--primary-soft-text); }
+.tabs { display: flex; gap: 5px; background: #eeeef5; border-radius: 12px; padding: 4px; margin: 15px 0; }
+.tabs > button { flex: 1; min-width: 0; min-height: 40px; padding: 8px 7px; background: transparent;
+  border: 0; border-radius: 9px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.tabs > button.tab-active { background: #fff; color: var(--primary-soft-text); box-shadow: 0 2px 5px #2921420b; }
+.student-workspace { padding: 20px 16px; }
+.student-workspace > h2 { font-size: 22px; }
+.student-tab-content { padding-top: 8px; }
+.student-tab-content > h2 { font-size: 18px; margin-top: 6px; }
+.student-tab-content > .lead { margin-bottom: 10px; }
+.back-button { display: inline-flex; align-items: center; gap: 4px; min-height: 42px; border: 0;
+  background: transparent; padding: 0 0 15px; color: var(--muted); font-size: 14px; }
+.back-button .icon { width: 18px; }
+.readonly-line { margin: 8px 0; font-size: 13px; color: var(--muted); }
+.card .actions button { font-size: 13px; }
+.card-image-area { min-height: 158px; margin-bottom: 16px; display: flex; flex-direction: column; justify-content: center;
+  border: 1px solid var(--border); border-radius: 13px; overflow: hidden; background: #f4f3f8; }
+.card-thumbnail { width: 100%; height: 156px; display: block; object-fit: cover; background: #f1eef7; }
+.image-placeholder { min-height: 130px; display: grid; place-items: center; font-size: 13px; color: var(--muted); }
+.image-attribution { min-height: 30px; padding: 8px 10px; font-size: 11px; color: var(--muted); }
+.image-attribution a { color: var(--primary-soft-text); }
+.image-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.image-option { min-width: 0; padding: 6px; background: #fff; text-align: left; }
+.image-option img { width: 100%; height: 82px; object-fit: cover; border-radius: 7px; }
+.image-option-meta { margin-top: 5px; overflow: hidden; font-size: 11px; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.image-state { margin-top: 9px; padding: 10px; border-radius: 10px; background: var(--primary-soft); color: var(--primary-soft-text); font-size: 13px; }
+.bottom-nav { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); z-index: 20;
+  display: flex; width: min(100%, 760px); padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border); background: #fffffff5; backdrop-filter: blur(16px); }
+.bottom-nav button { flex: 1; display: flex; align-items: center; flex-direction: column; gap: 5px;
+  border: 0; background: transparent; min-height: 55px; border-radius: 14px; padding: 7px 4px; color: #969bad; font-size: 11px; font-weight: 600; }
+.bottom-nav button.tab-active { color: var(--primary-soft-text); background: var(--primary-soft); }
+.bottom-nav button .icon { width: 23px; height: 23px; }
+.help-item { display: flex; gap: 14px; margin: 23px 0; }
+.help-icon { flex-shrink: 0; width: 38px; height: 38px; display: grid; place-items: center;
+  background: var(--primary-soft); color: var(--primary-soft-text); border-radius: 12px; }
+.help-item h3 { margin: 0 0 4px; font-size: 15px; }
+.help-item p { color: var(--muted); font-size: 14px; margin: 0; line-height: 1.6; }
+.help-link { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 47px; border-radius: 12px;
+  padding: 12px; text-decoration: none; background: var(--primary-soft); color: var(--primary-soft-text); font-size: 14px; font-weight: 600; }
+@media (min-width: 640px) {
+  .app-header { padding-top: 30px; padding-bottom: 35px; }
+  .page { padding-left: 28px; padding-right: 28px; }
+  .empty-state { padding: 46px 30px; }
+  .empty-state h2 { font-size: 23px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; } }
+"""
+
+SCRIPT = """
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) {
+  tg.ready();
+  tg.expand();
+}
+const initData = tg?.initData || "";
+const statusEl = document.getElementById("status");
+const topTabsEl = document.getElementById("top-tabs");
+const profilesEl = document.getElementById("profiles");
+const detailEl = document.getElementById("profile-detail");
+const reviewsEl = document.getElementById("lesson-reviews");
+
+let profiles = [];
+let lessonReviews = [];
+let activeMainSection = "profiles";
+let selectedProfile = null;
+let selectedStudentTab = "cards";
+let currentTab = "draft";
+let draftCards = [];
+let publishedCards = [];
+let selectedHomeworkItems = [];
+let addFormOpen = false;
+let profileFormOpen = false;
+let profileFormType = "individual";
+let profileDraft = { name: "", members: "" };
+let profileSearch = "";
+let mainRequestVersion = 0;
+let createdProfileInvites = [];
+const imageOptionsState = new Map();
+let imageOptionsRequestGeneration = 0;
+
+function setStatus(text) {
+  statusEl.textContent = text;
+  statusEl.hidden = !text;
+}
+
+function headers() {
+  return {
+    "content-type": "application/json",
+    "x-telegram-init-data": initData,
+  };
+}
+
+function escapeHtml(value) {
+  return String(value || "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function setActiveMainSection(section) {
+  activeMainSection = section;
+  mainRequestVersion += 1;
+  setStatus("");
+  selectedProfile = null;
+  cancelAllImageOptionsRequests();
+  for (const button of topTabsEl.querySelectorAll("button[data-main-section]")) {
+    button.classList.toggle("tab-active", button.dataset.mainSection === section);
+    button.setAttribute("aria-current", button.dataset.mainSection === section ? "page" : "false");
+  }
+  profilesEl.classList.toggle("hidden", section !== "profiles");
+  detailEl.classList.add("hidden");
+  reviewsEl.classList.toggle("hidden", section !== "reviews");
+}
+
+function renderHelp() {
+  setActiveMainSection("help");
+  reviewsEl.classList.remove("hidden");
+  reviewsEl.innerHTML = sectionHeading("Помощь", "Как устроена работа в TutorHelper") + `
+    <section class="panel">
+      <div class="help-item"><span class="help-icon">${icon("users")}</span><div><h3>Добавьте ученика или группу</h3>
+        <p>Откройте раздел «Ученики», нажмите «Добавить» и отправьте ученику его личную ссылку.</p></div></div>
+      <div class="help-item"><span class="help-icon">${icon("book")}</span><div><h3>Подключите уроки</h3>
+        <p>Подключите Zoom и добавьте конференцию через меню бота. Для анализа нужны облачная запись и расшифровка.</p></div></div>
+      <div class="help-item"><span class="help-icon">${icon("check")}</span><div><h3>Проверьте и отправьте</h3>
+        <p>После урока откройте «Проверка», проверьте домашку и слова. Ученику они станут доступны после отправки.</p></div></div>
+      <a class="help-link" href="https://t.me/EnglishTutorHelperAIBot" target="_blank" rel="noopener noreferrer">Открыть Telegram-бота</a>
+    </section>`;
+}
+
+function safeHttpsUrl(value) {
+  try {
+    const parsed = new URL(String(value || ""));
+    return parsed.protocol === "https:" ? parsed.href : "";
+  } catch (_) {
+    return "";
+  }
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: { ...headers(), ...(options.headers || {}) },
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(`${response.status}: ${text}`);
+  }
+  if (response.status === 204) return {};
+  return response.json();
+}
+
+
+function icon(name) {
+  const paths = {
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    book: '<path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Z"/><path d="M12 5v15"/>',
+    check: '<path d="m8 12 3 3 5-6"/><path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4"/><path d="M9 2h6v4H9z"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.8 9a2.3 2.3 0 0 1 4.4 1c0 1.5-2.2 1.8-2.2 3.3M12 17h.01"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
+    chevron: '<path d="m9 5 7 7-7 7"/>',
+    back: '<path d="m15 5-7 7 7 7"/>',
+  };
+  return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${paths[name] || paths.book}</svg>`;
+}
+
+function sectionHeading(title, subtitle, action = "") {
+  return `<header class="section-heading"><div><h1>${title}</h1><p>${subtitle}</p></div>${action}</header>`;
+}
+
+function emptyState(title, text, action = "", symbol = "users") {
+  return `<section class="empty-state"><div class="empty-illustration" aria-hidden="true">
+    <span class="empty-tile"></span><span class="empty-tile front">${icon(symbol)}</span></div>
+    <h2>${title}</h2><p>${text}</p>${action}</section>`;
+}
+
+function profileTypeLabel(profile) {
+  return profile.profile_type === "group" ? "группа" : "ученик";
+}
+
+function profileTemplate(profile) {
+  const initials = profile.name.trim().split(" ").filter(Boolean).slice(0, 2).map((part) => part[0] || "").join("").toUpperCase();
+  return `<button type="button" class="profile-card" data-profile-id="${profile.id}" aria-label="Открыть ученика">
+      <span class="profile-avatar" aria-hidden="true">${escapeHtml(initials)}</span>
+      <span class="profile-info"><h2>${escapeHtml(profile.name)}</h2>
+      <span>${profileTypeLabel(profile)} · Карточки и задания</span></span>${icon("chevron")}
+    </button>`;
+}
+
+function profileInviteLinksTemplate() {
+  if (!createdProfileInvites.length) return "";
+  const rows = createdProfileInvites.map((student, index) => `
+    <li class="invite-row"><div><strong>${escapeHtml(student.name)}</strong><span class="invite-caption">Личная ссылка</span></div>
+      <button type="button" class="secondary" data-action="copy-invite" data-invite-index="${index}"
+        aria-label="Скопировать ссылку для ${escapeHtml(student.name)}">Копировать</button>
+      <code hidden data-invite-fallback>${escapeHtml(student.invite_link)}</code></li>`).join("");
+  return `
+    <section class="panel">
+      <h2>Ссылки для учеников</h2>
+      <p class="lead">Отправьте каждому ученику его ссылку.</p>
+      <ul class="invite-links">${rows}</ul>
+    </section>`;
+}
+
+function profileCreateFormTemplate() {
+  const individualChecked = profileFormType === "individual" ? "checked" : "";
+  const groupChecked = profileFormType === "group" ? "checked" : "";
+  const memberFieldsClass = profileFormType !== "group" ? "hidden" : "";
+  if (!profileFormOpen) return "";
+  return `
+    <section class="panel" id="profile-create-form">
+      <h2>Добавить ученика или группу</h2>
+      <label>Что добавляем?</label>
+      <div class="actions">
+        <label><input type="radio" name="profile_type" value="individual" ${individualChecked}> Ученика</label>
+        <label><input type="radio" name="profile_type" value="group" ${groupChecked}> Группу</label>
+      </div>
+      <label for="profile-name">Имя ученика или название группы</label>
+      <input id="profile-name" name="profile_name" value="${escapeHtml(profileDraft.name)}" placeholder="Например: Анна или Speaking B1">
+      <div class="profile-member-fields ${memberFieldsClass}">
+        <label for="profile-members">Ученики в группе</label>
+        <textarea id="profile-members" name="member_names" placeholder="Анна, Мария, Катя">${escapeHtml(profileDraft.members)}</textarea>
+      </div>
+      <p class="lead">Для ученика достаточно имени. Для группы добавьте участников через запятую.</p>
+      <div class="actions">
+        <button type="button" class="primary" data-action="create-profile">Создать</button>
+        <button type="button" class="secondary" data-action="hide-profile-form">Отмена</button>
+      </div>
+    </section>`;
+}
+
+function renderProfiles() {
+  reviewsEl.classList.add("hidden");
+  detailEl.classList.add("hidden");
+  profilesEl.classList.remove("hidden");
+  const addButton = profiles.length && !profileFormOpen
+    ? `<button type="button" class="primary section-add" data-action="show-profile-form">${icon("plus")} Добавить</button>` : "";
+  const heading = sectionHeading("Ученики", "Карточки, задания и итоги занятий", addButton);
+  const search = profiles.length && !profileFormOpen
+    ? `<div class="search-field">${icon("search")}<input type="search" name="profile_search"
+        aria-label="Найти ученика или группу" placeholder="Найти ученика или группу" value="${escapeHtml(profileSearch)}"></div>` : "";
+  const list = profiles.length ? `<div class="profile-list" id="profile-list">${filteredProfilesTemplate()}</div>`
+    : profileFormOpen ? "" : emptyState("Здесь будут ваши ученики",
+      "Добавьте первого ученика или группу. Карточки и домашние задания будут собраны в одном месте.",
+      `<button type="button" class="primary" data-action="show-profile-form">${icon("plus")} Добавить ученика</button>`);
+  profilesEl.innerHTML = `${heading}${profileCreateFormTemplate()}${profileInviteLinksTemplate()}${search}${list}`;
+}
+
+function filteredProfilesTemplate() {
+  const matches = profiles.filter((profile) => profile.name.toLocaleLowerCase("ru").includes(profileSearch.toLocaleLowerCase("ru")));
+  return matches.length ? matches.map(profileTemplate).join("") : '<div class="empty">Никого не нашли. Попробуйте другое имя.</div>';
+}
+
+function reviewCardTemplate(card) {
+  return `
+    <article class="card review-card" data-review-card-id="${card.id}">
+      ${cardImageTemplate(card)}
+      <label>Слово / фраза</label>
+      <input name="term" value="${escapeHtml(card.term)}">
+      <label>Перевод</label>
+      <input name="translation_ru" value="${escapeHtml(card.translation_ru)}">
+      <label>Пример</label>
+      <textarea name="example_sentence">${escapeHtml(card.example_sentence || "")}</textarea>
+      <div class="actions">
+        <button type="button" class="danger" data-action="delete-review-card">Удалить</button>
+      </div>
+    </article>`;
+}
+
+function reviewTemplate(review) {
+  const cards = review.cards || [];
+  const cardsHtml = cards.length
+    ? cards.map(reviewCardTemplate).join("")
+    : '<div class="empty">Новых карточек для этого урока нет.</div>';
+  const homework = (review.homework_items || []).length
+    ? `<ul>${review.homework_items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`
+    : '<p class="readonly-line">Домашка не указана.</p>';
+  return `
+    <article class="panel" data-lesson-id="${review.lesson_id}">
+      <h2>✨ Урок с ${escapeHtml(review.student_name)} готов</h2>
+      <p class="readonly-line">${escapeHtml(review.lesson_date_label)}</p>
+      <p>${escapeHtml(review.summary_text)}</p>
+      <h3>📝 Домашка</h3>
+      ${homework}
+      <h3>🧠 Новые карточки: ${cards.length}</h3>
+      <p class="lead">Проверьте карточки здесь. Ученику они станут видны после отправки всего урока.</p>
+      <div class="review-cards">${cardsHtml}</div>
+      <div class="actions">
+        <button type="button" class="primary" data-action="confirm-review">Подтвердить и отправить всё</button>
+      </div>
+    </article>`;
+}
+
+function renderLessonReviews() {
+  profilesEl.classList.add("hidden");
+  detailEl.classList.add("hidden");
+  reviewsEl.classList.remove("hidden");
+  const heading = sectionHeading("На проверку", "Итоги уроков, домашка и новые слова");
+  reviewsEl.innerHTML = heading + (lessonReviews.length
+    ? lessonReviews.map(reviewTemplate).join("")
+    : emptyState("Всё проверено", "Новые итоги появятся здесь после обработки урока. Проверьте их и отправьте ученику.", "", "check"));
+}
+
+async function loadLessonReviews() {
+  if (!initData) {
+    reviewsEl.innerHTML = '<div class="error">Откройте эту страницу внутри Telegram WebApp.</div>';
+    setStatus("Откройте кабинет через кнопку в Telegram-боте");
+    return;
+  }
+  setActiveMainSection("reviews");
+  const requestVersion = mainRequestVersion;
+  setStatus("Загружаю уроки на проверку...");
+  try {
+    const data = await api("/api/teacher/lesson-reviews");
+    if (requestVersion !== mainRequestVersion) return;
+    lessonReviews = data.reviews || [];
+    renderLessonReviews();
+    setStatus("");
+  } catch (error) {
+    reviewsEl.innerHTML = `<div class="error">Ошибка загрузки: ${escapeHtml(error.message)}</div>`;
+    setStatus("Ошибка");
+  }
+}
+
+async function saveReviewCardEdits(cardEl) {
+  const cardId = cardEl.dataset.reviewCardId;
+  await api(`/api/teacher/lesson-reviews/cards/${cardId}`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      term: cardEl.querySelector('[name="term"]').value,
+      translation_ru: cardEl.querySelector('[name="translation_ru"]').value,
+      example_sentence: cardEl.querySelector('[name="example_sentence"]').value,
+    }),
+  });
+}
+
+async function saveReviewCardsForLesson(lessonEl) {
+  const cardEls = Array.from(lessonEl.querySelectorAll("[data-review-card-id]"));
+  await Promise.all(cardEls.map(saveReviewCardEdits));
+}
+
+async function deleteReviewCard(cardId) {
+  if (!confirm("Удалить эту карточку из урока?")) return;
+  await api(`/api/teacher/lesson-reviews/cards/${cardId}`, { method: "DELETE" });
+  await loadLessonReviews();
+  setStatus("Карточка удалена из урока");
+}
+
+async function confirmLessonReview(lessonId, button) {
+  button.disabled = true;
+  try {
+    await saveReviewCardsForLesson(button.closest("[data-lesson-id]"));
+    await api(`/api/teacher/lesson-reviews/${lessonId}/confirm`, { method: "POST" });
+    setStatus("Домашка и карточки отправлены ученику");
+    await loadLessonReviews();
+  } catch (error) {
+    button.disabled = false;
+    setStatus(`Ошибка: ${error.message}`);
+  }
+}
+
+async function loadProfiles() {
+  if (!initData) {
+    profilesEl.innerHTML = '<div class="error">Откройте эту страницу внутри Telegram WebApp.</div>';
+    setStatus("Откройте кабинет через кнопку в Telegram-боте");
+    return;
+  }
+  const requestVersion = mainRequestVersion;
+  setStatus("Загружаю учеников...");
+  try {
+    const data = await api("/api/teacher/card-profiles");
+    profiles = data.profiles || [];
+    if (requestVersion !== mainRequestVersion) return;
+    renderProfiles();
+    setStatus("");
+  } catch (error) {
+    profilesEl.innerHTML = `<div class="error">Ошибка загрузки: ${escapeHtml(error.message)}</div>`;
+    setStatus("Ошибка");
+  }
+}
+
+function parseMemberNames(value) {
+  const names = [];
+  const seen = new Set();
+  for (const rawName of String(value || "").split(",")) {
+    const name = rawName.trim();
+    if (name && !seen.has(name)) {
+      names.push(name);
+      seen.add(name);
+    }
+  }
+  return names;
+}
+
+async function createLearningProfile(button) {
+  const form = button.closest("#profile-create-form");
+  const profileType = form.querySelector('[name="profile_type"]:checked').value;
+  const name = form.querySelector('[name="profile_name"]').value.trim();
+  const memberNames = parseMemberNames(form.querySelector('[name="member_names"]').value);
+  if (!name) {
+    setStatus("Введите имя ученика или название группы");
+    return;
+  }
+  if (profileType === "group" && !memberNames.length) {
+    setStatus("Добавьте учеников в группу через запятую");
+    return;
+  }
+  button.disabled = true;
+  try {
+    const result = await api("/api/teacher/card-profiles", {
+      method: "POST",
+      body: JSON.stringify({ profile_type: profileType, name, member_names: memberNames }),
+    });
+    profiles = [...profiles, result.profile];
+    profileSearch = "";
+    createdProfileInvites = result.students || [];
+    profileFormOpen = false;
+    renderProfiles();
+    setStatus(profileType === "group" ? "Группа создана" : "Ученик создан");
+  } catch (error) {
+    button.disabled = false;
+    setStatus(`Ошибка: ${error.message}`);
+  }
+}
+
+async function openProfile(profileId) {
+  cancelAllImageOptionsRequests();
+  selectedProfile = profiles.find((profile) => profile.id === Number(profileId));
+  if (!selectedProfile) return;
+  currentTab = "draft";
+  selectedStudentTab = "cards";
+  selectedHomeworkItems = [];
+  profilesEl.classList.add("hidden");
+  detailEl.classList.remove("hidden");
+  await loadProfileCards();
+}
+
+async function loadProfileCards() {
+  if (!selectedProfile) return;
+  setStatus(`Загружаю карточки: ${selectedProfile.name}`);
+  const query = `profile_id=${selectedProfile.id}`;
+  const [draftData, publishedData] = await Promise.all([
+    api(`/api/teacher/cards?${query}&status=draft`),
+    api(`/api/teacher/cards?${query}&status=published`),
+  ]);
+  draftCards = draftData.cards || [];
+  publishedCards = publishedData.cards || [];
+  cancelAllImageOptionsRequests();
+  renderSelectedProfile();
+  setStatus("");
+}
+
+async function loadSelectedHomework() {
+  if (!selectedProfile) return;
+  setStatus(`Загружаю домашку: ${selectedProfile.name}`);
+  try {
+    const data = await api(`/api/teacher/homework?profile_id=${selectedProfile.id}`);
+    selectedHomeworkItems = data.items || [];
+    renderSelectedProfile();
+    setStatus("");
+  } catch (error) {
+    selectedHomeworkItems = [];
+    renderSelectedProfile();
+    setStatus(`Ошибка: ${error.message}`);
+  }
+}
+
+function imageAttributionTemplate(card) {
+  const sourceUrl = safeHttpsUrl(card.image_source_url);
+  const licenseUrl = safeHttpsUrl(card.image_license_url);
+  const creator = card.image_creator ? `${escapeHtml(card.image_creator)} · ` : "";
+  const source = sourceUrl
+    ? `<a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">источник</a>`
+    : "источник";
+  const licenseText = escapeHtml(card.image_license || "лицензия");
+  const license = licenseUrl
+    ? `<a href="${escapeHtml(licenseUrl)}" target="_blank" rel="noopener noreferrer">${licenseText}</a>`
+    : licenseText;
+  return `<div class="image-attribution">Фото: ${creator}${source} · ${license}</div>`;
+}
+
+function cardImageTemplate(card) {
+  const imageUrl = safeHttpsUrl(card.image_url);
+  if (!imageUrl) {
+    return '<div class="card-image-area"><div class="image-placeholder">Картинка не выбрана</div></div>';
+  }
+  return `<div class="card-image-area">
+    <img class="card-thumbnail" data-safe-image src="${escapeHtml(imageUrl)}" alt="">
+    ${imageAttributionTemplate(card)}
+  </div>`;
+}
+
+function hideBrokenImageRegion(image) {
+  image.removeAttribute("src");
+  const area = image.closest(".card-image-area");
+  if (area) area.hidden = true;
+}
+
+function imageOptionsTemplate(card) {
+  const state = imageOptionsState.get(card.id);
+  if (!state?.open) return "";
+  if (state.loading && !state.options.length) return '<div class="image-state">Загружаю варианты...</div>';
+  if (state.error) return `<div class="error">${escapeHtml(state.error)}</div>`;
+  if (state.empty) return '<div class="image-state">Подходящих картинок не найдено.</div>';
+  const options = state.options.map((option) => {
+    const imageUrl = safeHttpsUrl(option.image_url);
+    if (!imageUrl) return "";
+    const creator = option.creator ? escapeHtml(option.creator) : "Без автора";
+    return `<button type="button" class="image-option" data-action="select-image"
+      ${state.loading ? "disabled" : ""} data-image-id="${escapeHtml(option.image_id)}">
+      <img data-safe-image src="${escapeHtml(imageUrl)}" alt="">
+      <div class="image-option-meta">${creator} · ${escapeHtml(option.license)}</div>
+    </button>`;
+  }).join("");
+  const moreButton = state.hasMore
+    ? `<button type="button" class="secondary" data-action="more-images" ${state.loading ? "disabled" : ""}>
+        Показать ещё
+      </button>`
+    : "";
+  return `<div class="image-options">${options}</div><div class="actions">${moreButton}</div>`;
+}
+
+function editableCardTemplate(card) {
+  const imageState = imageOptionsState.get(card.id);
+  const imageBusy = Boolean(imageState?.loading);
+  return `
+    <article class="card" data-card-id="${card.id}">
+      ${cardImageTemplate(card)}
+      <label>Слово / фраза</label>
+      <input name="term" value="${escapeHtml(card.term)}">
+      <label>Перевод</label>
+      <input name="translation_ru" value="${escapeHtml(card.translation_ru)}">
+      <label>Пример</label>
+      <textarea name="example_sentence">${escapeHtml(card.example_sentence)}</textarea>
+      <div class="actions">
+        <button type="button" class="secondary" data-action="toggle-images" ${imageBusy ? "disabled" : ""}>
+          ${imageState?.open ? "Скрыть варианты" : "Заменить картинку"}
+        </button>
+        <button type="button" class="ghost" data-action="remove-image"
+          ${card.image_url && !imageBusy ? "" : "disabled"}>
+          Убрать картинку
+        </button>
+        <button type="button" class="danger" data-action="delete-card">Удалить</button>
+      </div>
+      ${imageOptionsTemplate(card)}
+    </article>`;
+}
+
+function publishedCardTemplate(card) {
+  return `
+    <article class="card">
+      ${cardImageTemplate(card)}
+      <h3>${escapeHtml(card.term)} — ${escapeHtml(card.translation_ru)}</h3>
+      ${card.example_sentence ? `<p class="readonly-line">${escapeHtml(card.example_sentence)}</p>` : ""}
+      <span class="badge badge-muted">Опубликовано</span>
+    </article>`;
+}
+
+function addWordPanel() {
+  return `
+    <section class="panel" id="add-word-panel">
+      <h3>+ Добавить слово</h3>
+      <p class="lead">Добавленное слово появится в конце списка новых карточек.</p>
+      <label>Слово / фраза *</label>
+      <input name="new_term" placeholder="journey" data-required-manual-card>
+      <label>Перевод *</label>
+      <input name="new_translation_ru" placeholder="путешествие" data-required-manual-card>
+      <label>Пример (необязательно)</label>
+      <textarea name="new_example_sentence"></textarea>
+      <div class="actions">
+        <button type="button" class="secondary" data-action="create-card" disabled>Добавить в список</button>
+        <button type="button" class="ghost" data-action="hide-add-form">Отмена</button>
+      </div>
+    </section>`;
+}
+
+function addWordCollapsedButton() {
+  return `
+    <div class="actions">
+      <button type="button" class="secondary" data-action="show-add-form">+ Добавить слово</button>
+    </div>`;
+}
+
+function payloadFromCard(cardEl) {
+  const current = draftCards.find((card) => card.id === Number(cardEl.dataset.cardId));
+  return {
+    term: cardEl.querySelector('[name="term"]').value,
+    translation_ru: cardEl.querySelector('[name="translation_ru"]').value,
+    definition_en: current?.definition_en || "",
+    example_sentence: cardEl.querySelector('[name="example_sentence"]').value,
+    source_phrase: current?.source_phrase || "",
+    level: current?.level || "",
+  };
+}
+
+function manualPayload() {
+  return {
+    learning_profile_id: selectedProfile.id,
+    term: detailEl.querySelector('[name="new_term"]').value,
+    translation_ru: detailEl.querySelector('[name="new_translation_ru"]').value,
+    definition_en: "",
+    example_sentence: detailEl.querySelector('[name="new_example_sentence"]').value,
+    source_phrase: "",
+    level: "",
+  };
+}
+
+function updateCreateCardButton() {
+  const button = detailEl.querySelector('button[data-action="create-card"]');
+  if (!button) return;
+  const term = detailEl.querySelector('[name="new_term"]')?.value.trim() || "";
+  const translation = detailEl.querySelector('[name="new_translation_ru"]')?.value.trim() || "";
+  button.disabled = !term || !translation;
+}
+
+function studentTabClass(tab) {
+  return selectedStudentTab === tab ? "tab-active" : "secondary";
+}
+
+function homeworkBlockTemplate(item) {
+  const title = item.slot === "current" ? "Текущее ДЗ" : "Предыдущее ДЗ";
+  const homework = (item.homework_items || []).length
+    ? `<ul>${item.homework_items.map((homeworkItem) => `<li>${escapeHtml(homeworkItem)}</li>`).join("")}</ul>`
+    : '<p class="readonly-line">Домашка не указана.</p>';
+  return `
+    <article class="card">
+      <h3>${title}</h3>
+      <p class="readonly-line">${escapeHtml(item.lesson_date_label)}</p>
+      ${item.summary_text ? `<p>${escapeHtml(item.summary_text)}</p>` : ""}
+      ${item.wins_text ? `<p><strong>Что получилось:</strong><br>${escapeHtml(item.wins_text)}</p>` : ""}
+      ${item.focus_text ? `<p><strong>Фокус:</strong><br>${escapeHtml(item.focus_text)}</p>` : ""}
+      <h3>📝 Домашка</h3>
+      ${homework}
+      <span class="badge badge-new">${Number(item.new_cards_count || 0)} новых слов</span>
+    </article>`;
+}
+
+function renderHomeworkTab() {
+  const homeworkHtml = selectedHomeworkItems.length
+    ? selectedHomeworkItems.map(homeworkBlockTemplate).join("")
+    : '<div class="empty">У этого ученика пока нет отправленной домашки.</div>';
+  return `<div class="student-tab-content"><h2>Домашка</h2>${homeworkHtml}</div>`;
+}
+
+function renderLessonsTab() {
+  return `
+    <div class="student-tab-content">
+      <h2>Уроки</h2>
+      <p class="lead">Скоро здесь будет история уроков ученика. Сейчас последние итоги смотрите во вкладке Домашка.</p>
+    </div>`;
+}
+
+function renderCardsTab() {
+  const isNewTab = currentTab === "draft";
+  const cards = isNewTab ? draftCards : publishedCards;
+  const emptyText = isNewTab ? "Новых карточек пока нет." : "Опубликованных карточек пока нет.";
+  const cardHtml = cards.length
+    ? cards.map(isNewTab ? editableCardTemplate : publishedCardTemplate).join("")
+    : `<div class="empty">${emptyText}</div>`;
+  const publishButton = isNewTab && draftCards.length
+    ? `<button type="button" class="primary" data-action="publish-all">
+        Опубликовать все карточки
+      </button>`
+    : "";
+  const addWordHtml = isNewTab ? (addFormOpen ? addWordPanel() : addWordCollapsedButton()) : "";
+  const draftTabClass = isNewTab ? "tab-active" : "secondary";
+  const publishedTabClass = !isNewTab ? "tab-active" : "secondary";
+
+  return `
+    <div class="student-tab-content">
+      <h2>Словарь</h2>
+      <p class="lead">${isNewTab ? "Проверьте слова перед публикацией." : "Эти слова уже доступны ученику."}</p>
+      <div class="tabs">
+        <button type="button" class="${draftTabClass}" data-action="tab-draft">Новые карточки${draftCards.length ? ` · ${draftCards.length}` : ""}</button>
+        <button type="button" class="${publishedTabClass}" data-action="tab-published">Опубликованные${publishedCards.length ? ` · ${publishedCards.length}` : ""}</button>
+      </div>
+      <div id="profile-cards">${cardHtml}</div>
+      ${addWordHtml}
+      <div class="actions">${publishButton}</div>
+    </div>`;
+}
+
+function renderSelectedProfile() {
+  const content = selectedStudentTab === "homework"
+    ? renderHomeworkTab()
+    : selectedStudentTab === "lessons"
+      ? renderLessonsTab()
+      : renderCardsTab();
+  detailEl.innerHTML = `
+    <button type="button" class="back-button" data-action="back-to-profiles">${icon("back")} Все ученики</button>
+    <section class="panel student-workspace">
+      <h2>${escapeHtml(selectedProfile.name)}</h2>
+      <div class="tabs" aria-label="Разделы ученика">
+        <button type="button" class="${studentTabClass("cards")}" data-student-tab="cards">Карточки</button>
+        <button type="button" class="${studentTabClass("homework")}" data-student-tab="homework">Домашка</button>
+      </div>
+      ${content}
+    </section>`;
+}
+
+async function saveAllDraftCardEdits() {
+  const cardEls = Array.from(detailEl.querySelectorAll("[data-card-id]"));
+  await Promise.all(
+    cardEls.map((cardEl) => api(`/api/teacher/cards/${cardEl.dataset.cardId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payloadFromCard(cardEl)),
+    }))
+  );
+}
+
+async function refreshProfilesAndSelectedCardCounts() {
+  const data = await api("/api/teacher/card-profiles");
+  profiles = data.profiles || [];
+  if (selectedProfile) {
+    selectedProfile = profiles.find((profile) => profile.id === selectedProfile.id) || selectedProfile;
+  }
+}
+
+async function publishAllDraftCards(button) {
+  if (!selectedProfile || !draftCards.length) return;
+  button.disabled = true;
+  try {
+    await saveAllDraftCardEdits();
+    const result = await api("/api/teacher/cards/publish-batch", {
+      method: "POST",
+      body: JSON.stringify({ learning_profile_id: selectedProfile.id }),
+    });
+    await refreshProfilesAndSelectedCardCounts();
+    await loadProfileCards();
+    setStatus(`Опубликовано: ${result.published_count}`);
+  } catch (error) {
+    setStatus(`Ошибка: ${error.message}`);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function deleteCard(cardId) {
+  if (!confirm("Удалить эту карточку?")) return;
+  await api(`/api/teacher/cards/${cardId}`, { method: "DELETE" });
+  await refreshProfilesAndSelectedCardCounts();
+  await loadProfileCards();
+  setStatus("Карточка удалена");
+}
+
+async function createManualCard() {
+  const payload = manualPayload();
+  if (!payload.term.trim() || !payload.translation_ru.trim()) {
+    setStatus("Заполните слово и перевод");
+    return;
+  }
+  const createdCard = await api("/api/teacher/cards", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  await refreshProfilesAndSelectedCardCounts();
+  draftCards.push(createdCard);
+  addFormOpen = false;
+  renderSelectedProfile();
+  setStatus("Слово добавлено в новые карточки");
+}
+
+function syncDraftEditsFromDom() {
+  for (const cardEl of detailEl.querySelectorAll("[data-card-id]")) {
+    const cardId = Number(cardEl.dataset.cardId);
+    const index = draftCards.findIndex((card) => card.id === cardId);
+    if (index >= 0) draftCards[index] = { ...draftCards[index], ...payloadFromCard(cardEl) };
+  }
+}
+
+function replaceDraftCard(updatedCard) {
+  syncDraftEditsFromDom();
+  const current = draftCards.find((card) => card.id === updatedCard.id);
+  const editableFields = ["term", "translation_ru", "definition_en", "example_sentence", "source_phrase", "level"];
+  const edits = current ? Object.fromEntries(editableFields.map((field) => [field, current[field]])) : {};
+  draftCards = draftCards.map((card) => card.id === updatedCard.id ? { ...updatedCard, ...edits } : card);
+  renderSelectedProfile();
+}
+
+function imageOptionsRequestOffset(state, nextPage) {
+  if (!nextPage) return 0;
+  const offset = Number(state?.nextOffset);
+  return Number.isFinite(offset) && offset <= 300 ? offset : null;
+}
+
+function imageOptionsPage(previous, data, offset) {
+  const options = Array.isArray(data.options) ? data.options.slice(0, 3) : [];
+  const nextOffset = Number(data.next_offset || offset + 3);
+  return {
+    ...previous,
+    options,
+    nextOffset,
+    hasMore: options.length === 3 && nextOffset <= 300,
+    empty: options.length === 0,
+  };
+}
+
+function imageOptionsLoadingState(previous) {
+  return {
+    ...previous,
+    open: true,
+    loading: true,
+    error: "",
+    empty: false,
+  };
+}
+
+function beginImageOptionsRequest(cardId) {
+  const previous = imageOptionsState.get(cardId) || {};
+  if (previous.controller) previous.controller.abort();
+  const request = { token: ++imageOptionsRequestGeneration, controller: new AbortController() };
+  imageOptionsState.set(cardId, { ...previous, requestToken: request.token, controller: request.controller });
+  return request;
+}
+
+function isCurrentImageOptionsRequest(cardId, token) {
+  return imageOptionsState.get(cardId)?.requestToken === token;
+}
+
+function cancelImageOptionsRequest(cardId) {
+  const state = imageOptionsState.get(cardId);
+  if (state?.controller) state.controller.abort();
+  imageOptionsRequestGeneration += 1;
+  imageOptionsState.delete(cardId);
+}
+
+function cancelAllImageOptionsRequests() {
+  for (const cardId of imageOptionsState.keys()) cancelImageOptionsRequest(cardId);
+  imageOptionsState.clear();
+}
+
+async function loadImageOptions(cardId, nextPage = false) {
+  const previous = imageOptionsState.get(cardId) || { open: true, options: [], nextOffset: 0 };
+  const offset = imageOptionsRequestOffset(previous, nextPage);
+  if (offset === null) return;
+  syncDraftEditsFromDom();
+  const request = beginImageOptionsRequest(cardId);
+  const state = imageOptionsLoadingState({
+    ...previous,
+    requestToken: request.token,
+    controller: request.controller,
+  });
+  imageOptionsState.set(cardId, state);
+  renderSelectedProfile();
+  try {
+    const data = await api(`/api/teacher/cards/${cardId}/image-options?offset=${offset}`, {
+      signal: request.controller.signal,
+    });
+    if (!isCurrentImageOptionsRequest(cardId, request.token)) return;
+    Object.assign(state, imageOptionsPage(state, data, offset));
+  } catch (_) {
+    if (!isCurrentImageOptionsRequest(cardId, request.token)) return;
+    state.error = "Не удалось загрузить картинки. Попробуйте ещё раз.";
+  } finally {
+    if (!isCurrentImageOptionsRequest(cardId, request.token)) return;
+    syncDraftEditsFromDom();
+    state.loading = false;
+    delete state.controller;
+    imageOptionsState.set(cardId, state);
+    renderSelectedProfile();
+  }
+}
+
+async function toggleImageOptions(cardId) {
+  syncDraftEditsFromDom();
+  const state = imageOptionsState.get(cardId);
+  if (state?.open) {
+    if (state.controller) state.controller.abort();
+    imageOptionsRequestGeneration += 1;
+    state.open = false;
+    state.loading = false;
+    delete state.controller;
+    delete state.requestToken;
+    renderSelectedProfile();
+    return;
+  }
+  if (state?.error) {
+    await loadImageOptions(cardId);
+    return;
+  }
+  if (state?.options.length) {
+    state.open = true;
+    imageOptionsState.set(cardId, state);
+    renderSelectedProfile();
+    return;
+  }
+  await loadImageOptions(cardId);
+}
+
+async function selectCardImage(cardId, imageId) {
+  const state = imageOptionsState.get(cardId);
+  const option = state?.options.find((candidate) => candidate.image_id === imageId);
+  if (!option) return;
+  cancelImageOptionsRequest(cardId);
+  const busyState = imageOptionsLoadingState({ ...state, controller: null, requestToken: null });
+  imageOptionsState.set(cardId, busyState);
+  renderSelectedProfile();
+  try {
+    const updatedCard = await api(`/api/teacher/cards/${cardId}/image`, {
+      method: "PUT",
+      body: JSON.stringify({ image_id: option.image_id }),
+    });
+    imageOptionsState.delete(cardId);
+    replaceDraftCard(updatedCard);
+    setStatus("Картинка выбрана");
+  } catch (error) {
+    busyState.loading = false;
+    busyState.error = "Не удалось выбрать картинку. Попробуйте ещё раз.";
+    imageOptionsState.set(cardId, busyState);
+    renderSelectedProfile();
+    setStatus(`Ошибка: ${error.message}`);
+  }
+}
+
+async function removeCardImage(cardId) {
+  const previous = imageOptionsState.get(cardId) || { open: false, options: [] };
+  cancelImageOptionsRequest(cardId);
+  const busyState = imageOptionsLoadingState({ ...previous, open: previous.open || false });
+  imageOptionsState.set(cardId, busyState);
+  renderSelectedProfile();
+  try {
+    const updatedCard = await api(`/api/teacher/cards/${cardId}/image`, { method: "DELETE" });
+    imageOptionsState.delete(cardId);
+    replaceDraftCard(updatedCard);
+    setStatus("Картинка убрана");
+  } catch (error) {
+    busyState.loading = false;
+    busyState.open = previous.open || false;
+    imageOptionsState.set(cardId, busyState);
+    renderSelectedProfile();
+    setStatus(`Ошибка: ${error.message}`);
+  }
+}
+
+profilesEl.addEventListener("click", async (event) => {
+  const actionButton = event.target.closest("button[data-action]");
+  if (actionButton) {
+    event.preventDefault();
+    try {
+      if (actionButton.dataset.action === "show-profile-form") {
+        profileFormOpen = true;
+        profileFormType = "individual";
+        profileDraft = { name: "", members: "" };
+        createdProfileInvites = [];
+        renderProfiles();
+        profilesEl.querySelector('[name="profile_name"]')?.focus();
+      }
+      if (actionButton.dataset.action === "hide-profile-form") {
+        profileFormOpen = false;
+        renderProfiles();
+      }
+      if (actionButton.dataset.action === "create-profile") {
+        await createLearningProfile(actionButton);
+      }
+      if (actionButton.dataset.action === "copy-invite") {
+        const student = createdProfileInvites[Number(actionButton.dataset.inviteIndex)];
+        if (!student) return;
+        try {
+          await navigator.clipboard.writeText(student.invite_link);
+          actionButton.textContent = "Скопировано";
+          setStatus("Ссылка скопирована. Отправьте её ученику в Telegram.");
+        } catch (_) {
+          actionButton.closest("li").querySelector("[data-invite-fallback]").hidden = false;
+          setStatus("Выделите и скопируйте ссылку под именем ученика.");
+        }
+      }
+    } catch (error) {
+      setStatus(`Ошибка: ${error.message}`);
+    }
+    return;
+  }
+  const profileButton = event.target.closest("[data-profile-id]");
+  if (!profileButton) return;
+  event.preventDefault();
+  await openProfile(profileButton.dataset.profileId);
+});
+
+profilesEl.addEventListener("input", (event) => {
+  if (event.target.name !== "profile_search") return;
+  profileSearch = event.target.value;
+  document.getElementById("profile-list").innerHTML = filteredProfilesTemplate();
+});
+
+profilesEl.addEventListener("change", (event) => {
+  if (!event.target.matches('[name="profile_type"]')) return;
+  profileDraft = {
+    name: profilesEl.querySelector('[name="profile_name"]').value,
+    members: profilesEl.querySelector('[name="member_names"]').value,
+  };
+  profileFormType = event.target.value;
+  renderProfiles();
+});
+
+topTabsEl.addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-main-section]");
+  if (!button) return;
+  event.preventDefault();
+  if (button.dataset.mainSection === "profiles") {
+    setActiveMainSection("profiles");
+    profileSearch = "";
+    renderProfiles();
+    return;
+  }
+  if (button.dataset.mainSection === "reviews") {
+    await loadLessonReviews();
+    return;
+  }
+  renderHelp();
+});
+
+reviewsEl.addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-action]");
+  if (!button) return;
+  event.preventDefault();
+  try {
+    if (button.dataset.action === "confirm-review") {
+      await confirmLessonReview(button.closest("[data-lesson-id]").dataset.lessonId, button);
+    }
+    if (button.dataset.action === "delete-review-card") {
+      await deleteReviewCard(button.closest("[data-review-card-id]").dataset.reviewCardId);
+    }
+  } catch (error) {
+    setStatus(`Ошибка: ${error.message}`);
+  }
+});
+
+detailEl.addEventListener("input", (event) => {
+  if (event.target.matches("[data-required-manual-card]")) {
+    updateCreateCardButton();
+  }
+});
+
+detailEl.addEventListener("error", (event) => {
+  if (!event.target.matches("img[data-safe-image]")) return;
+  if (event.target.classList.contains("card-thumbnail")) hideBrokenImageRegion(event.target);
+  else {
+    event.target.removeAttribute("src");
+    event.target.hidden = true;
+  }
+}, true);
+
+detailEl.addEventListener("click", async (event) => {
+  event.preventDefault();
+  const studentTabButtonEl = event.target.closest("button[data-student-tab]");
+  if (studentTabButtonEl) {
+    selectedStudentTab = studentTabButtonEl.dataset.studentTab;
+    addFormOpen = false;
+    if (selectedStudentTab === "homework") {
+      await loadSelectedHomework();
+    } else {
+      renderSelectedProfile();
+    }
+    return;
+  }
+  const button = event.target.closest("button[data-action]");
+  if (!button) return;
+  try {
+    if (button.dataset.action === "back-to-profiles") {
+      cancelAllImageOptionsRequests();
+      selectedProfile = null;
+      setStatus("");
+      renderProfiles();
+    }
+    if (button.dataset.action === "tab-draft") {
+      currentTab = "draft";
+      addFormOpen = false;
+      renderSelectedProfile();
+    }
+    if (button.dataset.action === "tab-published") {
+      currentTab = "published";
+      addFormOpen = false;
+      renderSelectedProfile();
+    }
+    if (button.dataset.action === "show-add-form") {
+      addFormOpen = true;
+      renderSelectedProfile();
+    }
+    if (button.dataset.action === "hide-add-form") {
+      addFormOpen = false;
+      renderSelectedProfile();
+    }
+    if (button.dataset.action === "create-card") {
+      await createManualCard();
+    }
+    if (button.dataset.action === "delete-card") {
+      await deleteCard(button.closest("[data-card-id]").dataset.cardId);
+    }
+    if (button.dataset.action === "toggle-images") {
+      await toggleImageOptions(Number(button.closest("[data-card-id]").dataset.cardId));
+    }
+    if (button.dataset.action === "more-images") {
+      await loadImageOptions(Number(button.closest("[data-card-id]").dataset.cardId), true);
+    }
+    if (button.dataset.action === "select-image") {
+      await selectCardImage(
+        Number(button.closest("[data-card-id]").dataset.cardId),
+        button.dataset.imageId,
+      );
+    }
+    if (button.dataset.action === "remove-image") {
+      await removeCardImage(Number(button.closest("[data-card-id]").dataset.cardId));
+    }
+    if (button.dataset.action === "publish-all") {
+      await publishAllDraftCards(button);
+    }
+  } catch (error) {
+    setStatus(`Ошибка: ${error.message}`);
+  }
+});
+
+loadProfiles();
+"""
+
+
+def _page() -> str:
+    return f"""<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TutorHelper — кабинет преподавателя</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>{STYLE}</style>
+</head>
+<body>
+  <main class="page">
+    <header class="app-header">
+      <span class="brand-mark" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Z"/><path d="M12 5v15"/></svg></span>
+      <div><div class="brand-name">TutorHelper</div><div class="brand-caption">Кабинет преподавателя</div></div>
+    </header>
+    <div id="status" class="status" role="status" aria-live="polite">Загрузка...</div>
+    <section id="profiles"></section>
+    <section id="profile-detail" class="hidden"></section>
+    <section id="lesson-reviews" class="hidden"></section>
+  </main>
+  <nav id="top-tabs" class="bottom-nav" aria-label="Разделы преподавателя">
+    <button type="button" class="tab-active" data-main-section="profiles" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Ученики</span></button>
+    <button type="button" data-main-section="reviews"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4M9 2h6v4H9zM8 13l3 3 5-6"/></svg><span>Проверка</span></button>
+    <button type="button" data-main-section="help"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.8 9a2.3 2.3 0 0 1 4.4 1c0 1.5-2.2 1.8-2.2 3.3M12 17h.01"/></svg><span>Помощь</span></button>
+  </nav>
+  <script>{SCRIPT}</script>
+</body>
+</html>"""
+
+
+@router.head("/teacher/cards", response_class=HTMLResponse)
+def teacher_cards_webapp_head() -> str:
+    return ""
+
+
+@router.get("/teacher/cards", response_class=HTMLResponse)
+def teacher_cards_webapp() -> str:
+    return _page()
