@@ -11,7 +11,7 @@ from app.db.base import Base
 from app.models import User, ZoomMeetingSubscription, ZoomToken
 from app.telegram import application
 from app.telegram.commands import TelegramCommandService
-from app.telegram.keyboards import ADD_MEETING_BUTTON, HELP_BUTTON, REPORT_BUTTON, ZOOM_BUTTON
+from app.telegram.keyboards import ADD_MEETING_BUTTON, CABINET_BUTTON, HELP_BUTTON, REPORT_BUTTON, ZOOM_BUTTON
 from app.telegram.messages import HELP_TEXT, START_MEETING_TEXT
 
 
@@ -52,7 +52,7 @@ def seed_zoom(factory, user_id=1001):
         session.commit()
 
 
-async def test_start_displays_four_buttons_and_next_step_for_connected_teacher(menu_env):
+async def test_start_displays_cabinet_and_menu_for_connected_teacher(menu_env):
     factory, settings, context = menu_env
     seed_zoom(factory)
     await application._command_handler("handle_start", settings)(update(), context)
@@ -60,9 +60,10 @@ async def test_start_displays_four_buttons_and_next_step_for_connected_teacher(m
     greeting, next_action = context.bot.send_message.call_args_list
     keyboard = greeting.kwargs["reply_markup"]
     assert [[button.text for button in row] for row in keyboard.keyboard] == [
-        [REPORT_BUTTON, ADD_MEETING_BUTTON], [ZOOM_BUTTON, HELP_BUTTON],
+        [CABINET_BUTTON], [REPORT_BUTTON, ADD_MEETING_BUTTON], [ZOOM_BUTTON, HELP_BUTTON],
     ]
     assert keyboard.resize_keyboard and keyboard.is_persistent
+    assert next_action.kwargs["reply_markup"].inline_keyboard[1][0].web_app.url == "https://englishtutorai.ru/teacher/cards"
     assert next_action.kwargs["text"] == START_MEETING_TEXT
     assert next_action.kwargs["reply_markup"].inline_keyboard[0][0].callback_data == "ui:add_meeting"
 
@@ -86,7 +87,7 @@ async def test_meeting_button_retries_invalid_link_then_saves_only_for_sender(me
         assert subscription.meeting_id == "987654321"
 
 
-@pytest.mark.parametrize("label", [HELP_BUTTON, REPORT_BUTTON, ZOOM_BUTTON])
+@pytest.mark.parametrize("label", [CABINET_BUTTON, HELP_BUTTON, REPORT_BUTTON, ZOOM_BUTTON])
 async def test_menu_actions_cancel_pending_meeting_input(menu_env, label):
     factory, settings, context = menu_env
     handler = application._menu_handler(settings)
@@ -188,3 +189,16 @@ async def test_start_without_access_does_not_send_keyboard(menu_env):
         await service.handle_start(7777, 7777)
     context.bot.send_message.assert_awaited_once()
     assert context.bot.send_message.call_args.kwargs["reply_markup"] is None
+
+
+
+async def test_cabinet_reply_button_opens_authenticated_webapp_and_cancels_link_input(menu_env):
+    _, settings, context = menu_env
+    handler = application._menu_handler(settings)
+    await handler(update(ADD_MEETING_BUTTON), context)
+    await handler(update(CABINET_BUTTON), context)
+    assert "awaiting_meeting" not in context.user_data
+    markup = context.bot.send_message.call_args.kwargs["reply_markup"]
+    button = markup.inline_keyboard[0][0]
+    assert button.text == CABINET_BUTTON
+    assert button.web_app.url == "https://englishtutorai.ru/teacher/cards"

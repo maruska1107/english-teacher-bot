@@ -1,14 +1,16 @@
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, WebAppInfo
 
 REPORT_BUTTON = "📋 Последний отчёт"
 ADD_MEETING_BUTTON = "➕ Добавить конференцию"
 ZOOM_BUTTON = "⚙️ Мой Zoom"
 HELP_BUTTON = "❓ Как пользоваться"
+CABINET_BUTTON = "Открыть кабинет"
+CABINET_URL = "https://englishtutorai.ru/teacher/cards"
 
 
 def main_menu() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
-        [[REPORT_BUTTON, ADD_MEETING_BUTTON], [ZOOM_BUTTON, HELP_BUTTON]],
+        [[CABINET_BUTTON], [REPORT_BUTTON, ADD_MEETING_BUTTON], [ZOOM_BUTTON, HELP_BUTTON]],
         resize_keyboard=True,
         is_persistent=True,
         input_field_placeholder="Выберите действие в меню",
@@ -21,6 +23,13 @@ def next_step(zoom_connected: bool) -> InlineKeyboardMarkup:
     else:
         button = InlineKeyboardButton("Подключить Zoom", callback_data="ui:connect_zoom")
     return InlineKeyboardMarkup([[button]])
+
+
+def welcome_actions(zoom_connected: bool) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        *next_step(zoom_connected).inline_keyboard,
+        [InlineKeyboardButton(CABINET_BUTTON, web_app=WebAppInfo(url=CABINET_URL))],
+    ])
 
 
 def zoom_menu(zoom_connected: bool) -> InlineKeyboardMarkup:

@@ -6,14 +6,27 @@ from sqlalchemy.orm import Session
 from telegram import InlineKeyboardMarkup, ReplyKeyboardMarkup
 
 from app.core.config import Settings
+from app.models import LearningProfile, LearningProfileMember, Lesson, LessonAnalysis, Student, VocabularyCard
+from app.repositories.learning_profiles import LearningProfileRepository
 from app.repositories.lessons import LessonRepository
+from app.repositories.student_homework import StudentHomeworkRepository
+from app.repositories.students import StudentRepository
 from app.repositories.users import UserRepository
 from app.repositories.zoom_meeting_subscriptions import ZoomMeetingSubscriptionRepository
 from app.repositories.zoom_tokens import ZoomTokenRepository
-from app.telegram.keyboards import disconnect_confirmation, main_menu, next_step, zoom_menu
+from app.services.openverse_images import (
+    OpenverseImageClient,
+    OpenverseImageClientProtocol,
+    build_image_query,
+    lookup_card_image,
+    persist_card_image_result,
+)
+from app.telegram.invites import build_student_invite_link, generate_invite_token, hash_invite_token
+from app.telegram.keyboards import disconnect_confirmation, main_menu, welcome_actions, zoom_menu
 from app.telegram.messages import (
     ACCESS_DENIED_TEMPLATE,
     ADMIN_ONLY_TEXT,
+    CARD_REVIEW_WEBAPP_TEXT,
     HELP_TEXT,
     MEETING_PROMPT_TEXT,
     MENU_TEXT,
@@ -22,6 +35,7 @@ from app.telegram.messages import (
     START_CONNECT_TEXT,
     START_MEETING_TEXT,
     START_NOTICE_TEXT,
+    STUDENT_CARDS_WEBAPP_TEXT,
     ZOOM_CONNECT_NOT_READY_TEXT,
     ZOOM_DISCONNECTED_TEXT,
     ZOOM_MEETING_SUBSCRIBED_TEMPLATE,
@@ -36,6 +50,10 @@ class TelegramGateway(Protocol):
         text: str,
         reply_markup: InlineKeyboardMarkup | ReplyKeyboardMarkup | None = None,
     ) -> None: ...
+
+    async def send_webapp_button(self, chat_id: int, text: str, button_text: str, webapp_url: str) -> None: ...
+
+    async def send_inline_buttons(self, chat_id: int, text: str, buttons: list[tuple[str, str]]) -> None: ...
 
 
 def extract_zoom_meeting_id(meeting_link: str) -> str | None:
@@ -70,17 +88,37 @@ class TelegramCommandService:
     so command behavior can be tested without network calls.
     """
 
-    def __init__(self, session: Session, gateway: TelegramGateway, settings: Settings) -> None:
+    def __init__(
+        self,
+        session: Session,
+        gateway: TelegramGateway,
+        settings: Settings,
+        image_client: OpenverseImageClientProtocol | None = None,
+    ) -> None:
         self.session = session
         self.gateway = gateway
         self.settings = settings
+        self.image_client = image_client
         self.users = UserRepository(session)
+        self.students = StudentRepository(session)
+        self.learning_profiles = LearningProfileRepository(session)
         self.lessons = LessonRepository(session)
         self.zoom_meeting_subscriptions = ZoomMeetingSubscriptionRepository(session)
         self.zoom_tokens = ZoomTokenRepository(session)
 
-    async def handle_start(self, telegram_user_id: int, chat_id: int) -> None:
-        if not self._is_allowed_teacher(telegram_user_id):
+    async def handle_start(self, telegram_user_id: int, chat_id: int, start_payload: str = "") -> None:
+        if start_payload.startswith("student_"):
+            await self._handle_student_invite_start(
+                telegram_user_id=telegram_user_id,
+                chat_id=chat_id,
+                raw_token=start_payload.removeprefix("student_"),
+            )
+            return
+        linked_student = self.students.get_by_telegram_user_id(telegram_user_id)
+        if linked_student is not None:
+            await self._send_student_cards_button(chat_id, linked_student.name)
+            return
+        if not self._is_allowed_teacher(telegram_user_id) and not self.settings.zoom_review_access_enabled:
             await self._send_access_denied(chat_id, telegram_user_id)
             return
 
@@ -91,7 +129,7 @@ class TelegramCommandService:
         await self.gateway.send_message(
             chat_id,
             START_MEETING_TEXT if connected else START_CONNECT_TEXT,
-            reply_markup=next_step(connected),
+            reply_markup=welcome_actions(connected),
         )
 
     async def handle_menu(self, telegram_user_id: int, chat_id: int) -> None:
@@ -136,7 +174,7 @@ class TelegramCommandService:
         )
 
     async def handle_connect_zoom(self, telegram_user_id: int, chat_id: int) -> None:
-        if not await self._ensure_allowed_teacher(telegram_user_id, chat_id):
+        if not await self._ensure_allowed_teacher_or_zoom_reviewer(telegram_user_id, chat_id):
             return
         user = self.users.get_by_telegram_id(telegram_user_id)
         assert user is not None
@@ -150,10 +188,20 @@ class TelegramCommandService:
             return
         await self.gateway.send_message(chat_id, f"Подключите Zoom по ссылке:\n{authorization_url}")
 
+    async def handle_connect_alias(self, telegram_user_id: int, chat_id: int, command_args: str = "") -> None:
+        if command_args.strip().lower() != "zoom":
+            await self.gateway.send_message(
+                chat_id,
+                "Чтобы подключить Zoom, отправьте /connect_zoom или /connect Zoom.",
+            )
+            return
+        await self.handle_connect_zoom(telegram_user_id=telegram_user_id, chat_id=chat_id)
+
     async def handle_add_zoom_meeting(self, telegram_user_id: int, chat_id: int, meeting_link: str = "") -> bool:
         if not await self._ensure_allowed_teacher(telegram_user_id, chat_id):
             return False
-        meeting_id = extract_zoom_meeting_id(meeting_link)
+        meeting_url, profile_name = self._parse_meeting_profile_spec(meeting_link)
+        meeting_id = extract_zoom_meeting_id(meeting_url)
         if meeting_id is None:
             await self.gateway.send_message(
                 chat_id,
@@ -165,17 +213,147 @@ class TelegramCommandService:
             return False
         user = self.users.get_by_telegram_id(telegram_user_id)
         assert user is not None
+        learning_profile_id = None
+        if profile_name is not None:
+            profile = self.learning_profiles.get_by_teacher_and_name(user.id, profile_name)
+            if profile is None:
+                await self.gateway.send_message(chat_id, f"Учебный профиль не найден: {profile_name}")
+                return False
+            learning_profile_id = profile.id
+        elif self.settings.zoom_review_access_enabled:
+            profile = self._default_review_profile(user.id)
+            learning_profile_id = profile.id
+            profile_name = profile.name
         self.zoom_meeting_subscriptions.upsert_for_user(
             user_id=user.id,
             meeting_id=meeting_id,
-            meeting_url=meeting_link.strip(),
+            meeting_url=meeting_url.strip(),
+            learning_profile_id=learning_profile_id,
         )
+        self.session.commit()
+        message = ZOOM_MEETING_SUBSCRIBED_TEMPLATE.format(meeting_id=meeting_id)
+        if profile_name is not None:
+            message = f"{message}\n\nПрофиль: {profile_name}"
+        await self.gateway.send_message(chat_id, message)
+        return True
+
+    async def handle_add_student(self, telegram_user_id: int, chat_id: int, student_name: str = "") -> None:
+        if not await self._ensure_allowed_teacher(telegram_user_id, chat_id):
+            return
+        normalized_name = student_name.strip()
+        if not normalized_name:
+            await self.gateway.send_message(chat_id, "Пришлите имя ученика в формате:\n/add_student Анна")
+            return
+        user = self.users.get_by_telegram_id(telegram_user_id)
+        assert user is not None
+        profile, student = self.learning_profiles.create_individual_profile(
+            teacher_user_id=user.id,
+            student_name=normalized_name,
+        )
+        invite_link = self._refresh_student_invite_link(student)
         self.session.commit()
         await self.gateway.send_message(
             chat_id,
-            ZOOM_MEETING_SUBSCRIBED_TEMPLATE.format(meeting_id=meeting_id),
+            f"Ученик создан ✅\n\nСсылка для ученика {student.name}:\n{invite_link}",
         )
-        return True
+
+    async def handle_add_group(self, telegram_user_id: int, chat_id: int, group_spec: str = "") -> None:
+        if not await self._ensure_allowed_teacher(telegram_user_id, chat_id):
+            return
+        group_name, member_names = self._parse_group_spec(group_spec)
+        if group_name is None or not member_names:
+            await self.prompt_group_name(chat_id)
+            return
+        await self.confirm_group_creation(
+            telegram_user_id=telegram_user_id,
+            chat_id=chat_id,
+            group_name=group_name,
+            member_names=member_names,
+        )
+
+    async def prompt_group_name(self, chat_id: int) -> None:
+        await self.gateway.send_message(
+            chat_id,
+            "Создадим группу для общих уроков.\n\n"
+            "Сначала отправьте название группы.\n"
+            "Например: Speaking B1",
+        )
+
+    async def prompt_group_members(self, chat_id: int, group_name: str) -> None:
+        await self.gateway.send_message(
+            chat_id,
+            f"Группа: {group_name.strip()}\n\n"
+            "Теперь отправьте имена учеников через запятую.\n"
+            "Например: Анна, Мария, Катя",
+        )
+
+    async def handle_group_members_preview(
+        self,
+        chat_id: int,
+        group_name: str,
+        raw_member_names: str,
+    ) -> list[str] | None:
+        member_names = self._parse_member_names(raw_member_names)
+        if not group_name.strip() or not member_names:
+            await self.prompt_group_members(chat_id=chat_id, group_name=group_name)
+            return None
+        member_lines = "\n".join(f"- {name}" for name in member_names)
+        await self.gateway.send_inline_buttons(
+            chat_id,
+            "Проверьте группу:\n\n"
+            f"Группа: {group_name.strip()}\n"
+            "Ученики:\n"
+            f"{member_lines}\n\n"
+            "Создать группу?",
+            [("Да, создать", "group_create_confirm"), ("Изменить", "group_create_change")],
+        )
+        return member_names
+
+    async def confirm_group_creation(
+        self,
+        telegram_user_id: int,
+        chat_id: int,
+        group_name: str,
+        member_names: list[str],
+    ) -> None:
+        if not await self._ensure_allowed_teacher(telegram_user_id, chat_id):
+            return
+        user = self.users.get_by_telegram_id(telegram_user_id)
+        assert user is not None
+        profile = self.learning_profiles.create_group_profile(
+            teacher_user_id=user.id,
+            profile_name=group_name.strip(),
+            member_names=member_names,
+        )
+        invite_lines = []
+        member_lines = []
+        for member in sorted(profile.memberships, key=lambda profile_member: profile_member.student.name):
+            member_lines.append(f"- {member.student.name}")
+            invite_lines.append(f"{member.student.name}: {self._refresh_student_invite_link(member.student)}")
+        self.session.commit()
+        await self.gateway.send_message(
+            chat_id,
+            "Группа создана ✅\n\n"
+            f"{profile.name}\n\n"
+            "Ученики:\n"
+            + "\n".join(member_lines)
+            + "\n\nСсылки для учеников:\n"
+            + "\n".join(invite_lines)
+            + "\n\nСледующий шаг:\n"
+            f"добавьте Zoom-ссылку для этой группы:\n/add_zoom_meeting ссылка | {profile.name}",
+        )
+
+    async def handle_cards(self, telegram_user_id: int, chat_id: int) -> None:
+        if not await self._ensure_allowed_teacher(telegram_user_id, chat_id):
+            return
+        self.users.get_or_create_teacher(telegram_user_id)
+        self.session.commit()
+        await self.gateway.send_webapp_button(
+            chat_id,
+            CARD_REVIEW_WEBAPP_TEXT,
+            "Открыть кабинет",
+            "https://englishtutorai.ru/teacher/cards",
+        )
 
     async def handle_disconnect_zoom(self, telegram_user_id: int, chat_id: int) -> None:
         if not await self._ensure_allowed_teacher(telegram_user_id, chat_id):
@@ -185,6 +363,142 @@ class TelegramCommandService:
         self.zoom_tokens.delete_for_user(user.id)
         self.session.commit()
         await self.gateway.send_message(chat_id, ZOOM_DISCONNECTED_TEXT)
+
+    async def handle_dev_seed_data(self, telegram_user_id: int, chat_id: int) -> None:
+        if telegram_user_id != self.settings.telegram_admin_id and not self.settings.zoom_review_access_enabled:
+            await self.gateway.send_message(chat_id, ADMIN_ONLY_TEXT)
+            return
+        teacher = self.users.get_or_create_teacher(telegram_user_id)
+        self.session.flush()
+        profile_name = "Тест Мария"
+
+        existing_profile = self.learning_profiles.get_by_teacher_and_name(teacher.id, profile_name)
+        if existing_profile is not None:
+            for lesson in list(existing_profile.lessons):
+                self.session.delete(lesson)
+            for card in list(existing_profile.vocabulary_cards):
+                self.session.delete(card)
+            for membership in list(existing_profile.memberships):
+                self.session.delete(membership)
+            self.session.delete(existing_profile)
+            self.session.flush()
+
+        existing_student = self.students.get_by_telegram_user_id(telegram_user_id)
+        if existing_student is not None and existing_student.teacher_user_id != teacher.id:
+            existing_student.telegram_user_id = None
+            self.session.flush()
+        student = self.students.get_by_teacher_and_name(teacher.id, profile_name)
+        if student is None:
+            student = Student(teacher_user_id=teacher.id, name=profile_name)
+            self.session.add(student)
+            self.session.flush()
+        student.telegram_user_id = telegram_user_id
+        student.invite_status = "used"
+        student.invite_token_hash = None
+
+        profile = LearningProfile(
+            teacher_user_id=teacher.id,
+            name=profile_name,
+            profile_type="individual",
+            card_publish_mode="manual_review",
+        )
+        self.session.add(profile)
+        self.session.flush()
+        self.session.add(LearningProfileMember(learning_profile_id=profile.id, student_id=student.id))
+        self.session.flush()
+
+        lessons = []
+        for index in range(1, 3):
+            lesson = Lesson(
+                teacher_user_id=teacher.id,
+                learning_profile_id=profile.id,
+                meeting_id=f"dev-meeting-{index}",
+                meeting_uuid=f"dev-seed-{telegram_user_id}-{index}",
+                processing_status="completed",
+            )
+            self.session.add(lesson)
+            self.session.flush()
+            self.session.add(
+                LessonAnalysis(
+                    lesson_id=lesson.id,
+                    analysis_json={"summary": f"Тестовый урок {index}"},
+                    teacher_report=f"Тестовый отчёт по уроку {index}.",
+                    student_message=f"Сообщение ученику по тестовому уроку {index}.",
+                    model="dev-seed",
+                    prompt_version="dev-seed-v1",
+                )
+            )
+            lessons.append(lesson)
+
+        seed_cards = [
+            ("journey", "путешествие", "published", lessons[0].id),
+            ("improve", "улучшать", "published", lessons[0].id),
+            ("fluency", "беглость речи", "draft", lessons[1].id),
+            ("make progress", "делать успехи", "draft", lessons[1].id),
+        ]
+        saved_cards: list[VocabularyCard] = []
+        for term, translation, card_status, lesson_id in seed_cards:
+            card = VocabularyCard(
+                teacher_user_id=teacher.id,
+                learning_profile_id=profile.id,
+                lesson_id=lesson_id,
+                term=term,
+                translation_ru=translation,
+                example_sentence=f"Test example with {term}.",
+                status=card_status,
+            )
+            self.session.add(card)
+            saved_cards.append(card)
+
+        image_queries = [(card, build_image_query(card)) for card in saved_cards]
+        StudentHomeworkRepository(self.session).publish_current(
+            student_id=student.id,
+            learning_profile_id=profile.id,
+            lesson_id=lessons[1].id,
+            lesson_date_label="После урока 10 августа",
+            summary_text="Сегодня говорили о путешествиях и практиковали Past Simple.",
+            wins_text="Ты стала давать более длинные ответы и хорошо использовала новую лексику про путешествия.",
+            focus_text=(
+                "was / were\n"
+                "❌ We was in Italy.\n"
+                "✅ We were in Italy.\n\n"
+                "Вопросы в Past Simple\n"
+                "❌ Where you went?\n"
+                "✅ Where did you go?"
+            ),
+            homework_items=[
+                "Exercise 4, page 32",
+                "5–7 предложений про последнюю поездку",
+                "повторить 8 новых слов",
+            ],
+            new_cards_count=len(saved_cards),
+        )
+        self.session.commit()
+        await self._enrich_seed_cards(image_queries)
+        await self.gateway.send_message(
+            chat_id,
+            "Тестовые данные готовы ✅\n\n"
+            "Профиль: Тест Мария\n"
+            "Уроков: 2\n"
+            "Draft-карточек: 2\n"
+            "Published-карточек: 2\n\n"
+            "Откройте /cards для преподавательского WebApp или /start для ученического WebApp.",
+        )
+
+    async def _enrich_seed_cards(self, card_queries: list[tuple[VocabularyCard, str]]) -> None:
+        if not card_queries or not self.settings.openverse_images_enabled:
+            return
+
+        async def enrich_with(client: OpenverseImageClientProtocol) -> None:
+            for card, query in card_queries:
+                lookup_query, candidate = await lookup_card_image(query, self.settings, client)
+                persist_card_image_result(self.session, card, lookup_query, candidate)
+
+        if self.image_client is not None:
+            await enrich_with(self.image_client)
+        else:
+            async with OpenverseImageClient(self.settings) as client:
+                await enrich_with(client)
 
     async def handle_status(self, telegram_user_id: int, chat_id: int) -> None:
         if not await self._ensure_allowed_user_or_admin(telegram_user_id, chat_id):
@@ -244,8 +558,68 @@ class TelegramCommandService:
         error = self.lessons.latest_processing_error()
         await self.gateway.send_message(chat_id, f"Последняя ошибка\n{error}" if error else NO_ERRORS_TEXT)
 
+    def _refresh_student_invite_link(self, student) -> str:
+        raw_token = generate_invite_token()
+        student.invite_token_hash = hash_invite_token(raw_token)
+        student.invite_status = "active"
+        return build_student_invite_link(self.settings.telegram_bot_username, raw_token)
+
+    def _parse_group_spec(self, group_spec: str) -> tuple[str | None, list[str]]:
+        if ":" not in group_spec:
+            return None, []
+        group_name, raw_members = group_spec.split(":", 1)
+        return group_name.strip() or None, self._parse_member_names(raw_members)
+
+    def _parse_member_names(self, raw_members: str) -> list[str]:
+        member_names = []
+        seen_names = set()
+        for raw_name in raw_members.split(","):
+            name = raw_name.strip()
+            if name and name not in seen_names:
+                member_names.append(name)
+                seen_names.add(name)
+        return member_names
+
+    def _parse_meeting_profile_spec(self, meeting_link: str) -> tuple[str, str | None]:
+        if "|" not in meeting_link:
+            return meeting_link.strip(), None
+        meeting_url, profile_name = meeting_link.split("|", 1)
+        normalized_profile_name = profile_name.strip()
+        return meeting_url.strip(), normalized_profile_name or None
+
+    async def _handle_student_invite_start(self, telegram_user_id: int, chat_id: int, raw_token: str) -> None:
+        student = self.students.get_by_invite_token_hash(hash_invite_token(raw_token))
+        if student is None:
+            await self.gateway.send_message(
+                chat_id,
+                "Ссылка недействительна или устарела. Попросите преподавателя отправить новую ссылку.",
+            )
+            return
+        student.telegram_user_id = telegram_user_id
+        student.invite_status = "used"
+        self.session.commit()
+        await self._send_student_cards_button(chat_id, student.name)
+
+    async def _send_student_cards_button(self, chat_id: int, student_name: str) -> None:
+        await self.gateway.send_webapp_button(
+            chat_id,
+            STUDENT_CARDS_WEBAPP_TEXT.format(student_name=student_name),
+            "Открыть карточки",
+            "https://englishtutorai.ru/student/cards",
+        )
+
     def _is_allowed_teacher(self, telegram_user_id: int) -> bool:
         return telegram_user_id in self.settings.allowed_teacher_ids
+
+    def _default_review_profile(self, teacher_user_id: int) -> LearningProfile:
+        profiles = self.learning_profiles.list_for_teacher(teacher_user_id)
+        if profiles:
+            return profiles[0]
+        profile, _student = self.learning_profiles.create_individual_profile(
+            teacher_user_id=teacher_user_id,
+            student_name="Test Student",
+        )
+        return profile
 
     async def _send_access_denied(self, chat_id: int, telegram_user_id: int) -> None:
         await self.gateway.send_message(
@@ -254,7 +628,7 @@ class TelegramCommandService:
         )
 
     async def _ensure_allowed_teacher(self, telegram_user_id: int, chat_id: int) -> bool:
-        if self._is_allowed_teacher(telegram_user_id):
+        if self._is_allowed_teacher(telegram_user_id) or self.settings.zoom_review_access_enabled:
             if self.users.get_by_telegram_id(telegram_user_id) is None:
                 self.users.get_or_create_teacher(telegram_user_id)
                 self.session.commit()
@@ -262,9 +636,20 @@ class TelegramCommandService:
         await self._send_access_denied(chat_id, telegram_user_id)
         return False
 
+    async def _ensure_allowed_teacher_or_zoom_reviewer(self, telegram_user_id: int, chat_id: int) -> bool:
+        return await self._ensure_allowed_teacher(telegram_user_id, chat_id)
+
     async def _ensure_allowed_user_or_admin(self, telegram_user_id: int, chat_id: int) -> bool:
-        if telegram_user_id == self.settings.telegram_admin_id or self._is_allowed_teacher(telegram_user_id):
+        if (
+            telegram_user_id == self.settings.telegram_admin_id
+            or self._is_allowed_teacher(telegram_user_id)
+            or (
+                self.settings.zoom_review_access_enabled
+                and self.users.get_by_telegram_id(telegram_user_id) is not None
+            )
+        ):
             return True
         await self._send_access_denied(chat_id, telegram_user_id)
         return False
+
 

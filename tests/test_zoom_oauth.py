@@ -22,10 +22,14 @@ class FakeTelegramNotifier:
     def __init__(self) -> None:
         self.messages: list[tuple[int, str]] = []
         self.markups: list[object] = []
+        self.webapp_buttons: list[tuple[int, str, str, str]] = []
 
     async def send_message(self, chat_id: int, text: str, reply_markup=None) -> None:
         self.messages.append((chat_id, text))
         self.markups.append(reply_markup)
+
+    async def send_webapp_button(self, chat_id: int, text: str, button_text: str, webapp_url: str) -> None:
+        self.webapp_buttons.append((chat_id, text, button_text, webapp_url))
 
 
 class FakeZoomOAuthClient:
@@ -167,10 +171,20 @@ def test_zoom_callback_endpoint_saves_token_and_returns_success():
     button = fake_notifier.markups[0].inline_keyboard[0][0]
     assert button.text == ADD_MEETING_BUTTON
     assert button.callback_data == "ui:add_meeting"
+    assert fake_notifier.webapp_buttons == [
+        (
+            1001,
+            "Продолжите настройку в кабинете преподавателя: добавьте ученика или группу, "
+            "а затем привяжите Zoom-ссылку к нужному профилю.",
+            "Открыть кабинет",
+            "https://englishtutorai.ru/teacher/cards",
+        )
+    ]
     confirmation_text = fake_notifier.messages[0][1]
     assert "/add_zoom_meeting" not in confirmation_text
     assert "Zoom Web Portal" in confirmation_text
     assert "Settings → Recording" in confirmation_text
     assert "Cloud recording" in confirmation_text
     assert "Audio transcription" in confirmation_text
+
 

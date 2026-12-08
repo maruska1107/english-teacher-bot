@@ -9,3 +9,5 @@ htmlcov/
 venv/
 .env
 .DS_Store
+.worktrees/
+backups/
