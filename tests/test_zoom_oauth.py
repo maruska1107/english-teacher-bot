@@ -182,9 +182,9 @@ def test_zoom_callback_endpoint_saves_token_and_returns_success():
     ]
     confirmation_text = fake_notifier.messages[0][1]
     assert "/add_zoom_meeting" not in confirmation_text
-    assert "Zoom Web Portal" in confirmation_text
-    assert "Settings → Recording" in confirmation_text
+    assert "веб-портал Zoom" in confirmation_text
+    assert "«Настройки» → «Запись»" in confirmation_text
     assert "Cloud recording" in confirmation_text
-    assert "Audio transcription" in confirmation_text
+    assert "Create audio transcript" in confirmation_text
 
 
