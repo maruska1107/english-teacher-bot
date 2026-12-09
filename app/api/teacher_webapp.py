@@ -169,7 +169,26 @@ textarea { min-height: 86px; resize: vertical; }
 .multiline { white-space: pre-wrap; }
 .profile-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .profile-tabs > button { min-height: 44px; }
+.profile-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.profile-title-row h2 { min-width: 0; margin: 0; }
+.profile-title-row button { flex-shrink: 0; padding: 8px 11px; font-size: 13px; }
+.profile-title-row button[aria-pressed="true"] { background: var(--primary-soft); color: var(--primary-soft-text); }
+.group-overview-section { margin: 0 0 16px; padding: 0 0 16px; border-bottom: 1px solid var(--border); }
+.group-overview-section:last-child { margin: 0; padding: 0; border: 0; }
+.group-overview-section h3 { margin: 0 0 6px; }
+.group-overview-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.group-overview-heading h3, .group-overview-heading .readonly-line { margin: 0; }
+.group-overview-heading > button { padding: 7px 10px; font-size: 13px; }
+.group-overview-heading > .badge { text-align: center; font-size: 11px; }
+.group-overview .group-invite-copy .lead { margin: 0; }
+.group-overview .group-invite-copy button { background: var(--primary); color: #fff; }
+.group-overview .recipient-list { margin-top: 6px; }
+.group-participant-name { min-width: 0; font-weight: 600; }
 @media (max-width: 440px) { .profile-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 375px) and (max-width: 440px) {
+  .profile-tabs.group-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .profile-tabs.group-tabs > button { padding-inline: 3px; }
+}
 @media (min-width: 640px) {
   .app-header { padding-top: 30px; padding-bottom: 18px; }
   .page { padding-left: 28px; padding-right: 28px; }
@@ -495,13 +514,13 @@ async function createLearningProfile(button) {
   }
 }
 
-async function openProfile(profileId, tab = "cards") {
+async function openProfile(profileId, tab = null) {
   cancelAllImageOptionsRequests();
   selectedProfile = profiles.find((profile) => profile.id === Number(profileId));
   if (!selectedProfile) return;
   currentTab = "draft";
   addFormOpen = false;
-  selectedStudentTab = tab;
+  selectedStudentTab = tab ?? (selectedProfile.profile_type === "group" ? "overview" : "cards");
   selectedHomeworkItems = [];
   profileRequestVersion += 1;
   profilesEl.classList.add("hidden");
@@ -753,17 +772,23 @@ function renderCardsTab() {
 function renderSelectedProfile(message = "") {
   if (!selectedProfile) return;
   const content = message || {
-    homework: renderHomeworkTab, lessons: renderLessonsTab, settings: renderProfileSettings, cards: renderCardsTab,
+    overview: renderGroupOverview, cards: renderCardsTab, homework: renderHomeworkTab,
+    lessons: renderLessonsTab, settings: renderProfileSettings,
   }[selectedStudentTab]();
+  const isGroup = selectedProfile.profile_type === "group";
+  const settingsButton = `<button type="button" data-student-tab="settings"
+    class="${isGroup ? 'ghost' : studentTabClass("settings")}"
+    aria-pressed="${selectedStudentTab === "settings"}">Настройки</button>`;
   detailEl.innerHTML = `
     <button type="button" class="back-button" data-action="back-to-profiles">${icon("back")} Все ученики</button>
     <section class="panel student-workspace">
-      <h2>${escapeHtml(selectedProfile.name)}</h2>
-      <div class="tabs profile-tabs" aria-label="Разделы ученика">
+      <div class="profile-title-row"><h2>${escapeHtml(selectedProfile.name)}</h2>${isGroup ? settingsButton : ""}</div>
+      <div class="tabs profile-tabs${isGroup ? ' group-tabs' : ''}" aria-label="${isGroup ? 'Разделы группы' : 'Разделы ученика'}">
+        ${isGroup ? `<button type="button" class="${studentTabClass("overview")}" data-student-tab="overview">Обзор</button>` : ""}
         <button type="button" class="${studentTabClass("cards")}" data-student-tab="cards">Карточки</button>
         <button type="button" class="${studentTabClass("homework")}" data-student-tab="homework">Домашка</button>
         <button type="button" class="${studentTabClass("lessons")}" data-student-tab="lessons">Уроки</button>
-        <button type="button" class="${studentTabClass("settings")}" data-student-tab="settings">Настройки</button>
+        ${isGroup ? "" : settingsButton}
       </div>
       ${content}
     </section>`;

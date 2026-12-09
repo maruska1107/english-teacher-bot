@@ -300,6 +300,23 @@ test('the profile name label and example follow the chosen profile type', () => 
   assert.doesNotMatch(group, /Имя ученика/);
 });
 
+test('group profiles open on overview while individual profiles and lesson links keep their tabs', async () => {
+  const context = contextWith(['openProfile'], `
+    const profiles = [{id: 1, profile_type: "group"}, {id: 2, profile_type: "individual"}];
+    const profilesEl = {classList: {add() {}}};
+    const detailEl = {classList: {remove() {}}};
+    let selectedProfile, currentTab, addFormOpen, selectedStudentTab, selectedHomeworkItems;
+    let profileRequestVersion = 0;
+    const visited = [];
+    function cancelAllImageOptionsRequests() {}
+    async function loadProfileTab() { visited.push(selectedStudentTab); }
+  `);
+  await evaluate(context, 'openProfile(1)');
+  await evaluate(context, 'openProfile(2)');
+  await evaluate(context, 'openProfile(1, "lessons")');
+  assert.deepEqual(Array.from(evaluate(context, 'visited')), ['overview', 'cards', 'lessons']);
+});
+
 test('teacher student detail unifies student tabs and active content in one panel', () => {
   const renderSelectedProfile = extractFunction('renderSelectedProfile');
   assert.ok(renderSelectedProfile.includes('student-workspace'));

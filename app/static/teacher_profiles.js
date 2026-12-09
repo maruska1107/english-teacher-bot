@@ -28,6 +28,43 @@ async function loadProfileTab() {
   }
 }
 
+function renderGroupOverview() {
+  const { group_invite_link: link, zoom_connected: zoomConnected, zoom_meeting_ids: meetings, students } = profileSettings;
+  const connected = students.filter(student => student.telegram_connected).length;
+  const ordered = [...students].sort((a, b) => Number(b.telegram_connected) - Number(a.telegram_connected));
+  const participants = ordered.map(student => `<li>
+    <span class="group-participant-name">${escapeHtml(student.name)}</span>
+    <span class="badge ${student.telegram_connected ? 'badge-new' : 'badge-muted'}">
+      ${student.telegram_connected ? 'Подключён' : 'Ждёт подключения'}</span>
+  </li>`).join('');
+  const invite = link ? groupInviteCopyTemplate(link, 'copy-group-invite')
+    : `<button type="button" class="primary" data-action="renew-group-invite">Создать общую ссылку</button>`;
+
+  return `<div class="student-tab-content group-overview">
+    <section class="group-overview-section">
+      <h3>Приглашение</h3>${invite}
+      <p class="review-status" id="group-invite-status" role="status"></p>
+    </section>
+    <section class="group-overview-section">
+      <div class="group-overview-heading">
+        <h3>Zoom</h3><span class="badge ${meetings.length ? 'badge-new' : 'badge-muted'}">
+          ${meetings.length ? 'Конференция привязана' : 'Конференция не привязана'}</span>
+      </div>
+      ${!zoomConnected ? '<p class="readonly-line">Аккаунт Zoom не подключён.</p>' : ''}
+    </section>
+    <section class="group-overview-section">
+      <div class="group-overview-heading">
+        <div><h3>Ученики</h3>
+          ${students.length ? `<p class="readonly-line">Подключились ${connected} из ${students.length}</p>` : ''}
+        </div>
+        <button type="button" class="ghost" data-action="refresh-profile">Обновить</button>
+      </div>
+      ${participants ? `<ul class="recipient-list">${participants}</ul>`
+        : '<p class="readonly-line">Ученики появятся после входа по приглашению.</p>'}
+    </section>
+  </div>`;
+}
+
 function groupInviteSettingsTemplate() {
   if (selectedProfile.profile_type !== 'group') return '';
   const link = profileSettings.group_invite_link;
