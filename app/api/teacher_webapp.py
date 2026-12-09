@@ -1116,7 +1116,7 @@ topTabsEl.addEventListener("click", async (event) => {
     return;
   }
   if (button.dataset.mainSection === "reviews") {
-    await loadLessonHistory();
+    await loadLessonHistory({ resetFilters: true });
     return;
   }
   renderHelp();

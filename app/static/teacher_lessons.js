@@ -14,7 +14,8 @@ const reviewFields = [
 const lessonDrafts = new Map();
 let lessonHistory = [];
 let activeLesson = null;
-let lessonFilter = 'all';
+let lessonFilter = null;
+let lessonSearch = '';
 let lessonOrigin = null;
 
 function lessonDate(value) {
@@ -39,18 +40,43 @@ function lessonListTemplate(lessons) {
     </button>`).join('')}</div>`;
 }
 
-function renderLessonHistory() {
-  const pending = lessonHistory.filter(lesson => lesson.status === 'review').length;
-  const filters = [['all', 'Все'], ['review', `На проверку${pending ? ` · ${pending}` : ''}`], ['sent', 'Отправлены']];
-  const tabs = filters.map(([filter, title]) => `<button type="button" data-lesson-filter="${filter}"
-    class="${filter === lessonFilter ? 'tab-active' : ''}" aria-pressed="${filter === lessonFilter}">${title}</button>`).join('');
-  const refresh = '<button type="button" class="secondary section-add" data-action="refresh-lessons">Обновить</button>';
-  const lessons = lessonFilter === 'all' ? lessonHistory : lessonHistory.filter(lesson => lesson.status === lessonFilter);
-  reviewsEl.innerHTML = `${sectionHeading('Уроки', 'Разборы Zoom, задания и история отправки', refresh)}
-    <div class="tabs" aria-label="Статус урока">${tabs}</div>${lessonListTemplate(lessons)}`;
+function selectedLessonFilter() {
+  return lessonFilter ?? (lessonHistory.some(lesson => lesson.status === 'review') ? 'review' : 'all');
 }
 
-async function loadLessonHistory() {
+function lessonSearchText(value) {
+  return value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('ru').replaceAll('ё', 'е');
+}
+
+function lessonHistoryResults() {
+  const filter = selectedLessonFilter();
+  const query = lessonSearchText(lessonSearch);
+  const lessons = lessonHistory.filter(lesson => (filter === 'all' || lesson.status === filter)
+    && (!query || lessonSearchText(lesson.profile_name || '').includes(query)));
+  if (query && !lessons.length) return '<div class="empty">На этой вкладке нет уроков по запросу.</div>';
+  return lessonListTemplate(lessons);
+}
+
+function renderLessonHistory() {
+  const pending = lessonHistory.filter(lesson => lesson.status === 'review').length;
+  const selected = selectedLessonFilter();
+  const filters = [['all', 'Все'], ['review', `На проверку${pending ? ` · ${pending}` : ''}`], ['sent', 'Отправлены']];
+  const tabs = filters.map(([filter, title]) => `<button type="button" data-lesson-filter="${filter}"
+    class="${filter === selected ? 'tab-active' : ''}" aria-pressed="${filter === selected}">${title}</button>`).join('');
+  const refresh = '<button type="button" class="secondary section-add" data-action="refresh-lessons">Обновить</button>';
+  const search = lessonHistory.length ? `<div class="search-field">${icon('search')}
+    <input type="search" name="lesson_search" aria-label="Поиск по ученику или группе"
+      placeholder="Имя ученика или название группы" value="${escapeHtml(lessonSearch)}" autocomplete="off"></div>` : '';
+  reviewsEl.innerHTML = `${sectionHeading('Уроки', 'Разборы Zoom, задания и история отправки', refresh)}
+    <div class="tabs" aria-label="Статус урока">${tabs}</div>${search}
+    <div id="lesson-history-results" aria-live="polite">${lessonHistoryResults()}</div>`;
+}
+
+async function loadLessonHistory({ resetFilters = false } = {}) {
+  if (resetFilters) {
+    lessonFilter = null;
+    lessonSearch = '';
+  }
   setActiveMainSection('reviews');
   activeLesson = null;
   const request = mainRequestVersion;
@@ -215,9 +241,14 @@ async function saveLessonDraft(record) {
 }
 
 reviewsEl.addEventListener('input', event => {
+  const field = event.target;
+  if (field.name === 'lesson_search') {
+    lessonSearch = field.value;
+    reviewsEl.querySelector('#lesson-history-results').innerHTML = lessonHistoryResults();
+    return;
+  }
   const record = activeLesson;
   if (!record || !canEditLesson(record.lesson)) return;
-  const field = event.target;
   const card = field.closest('[data-review-card-id]');
   if (field.matches('[data-review-field]')) record.fields[field.name] = field.value;
   else if (card && record.cards.has(Number(card.dataset.reviewCardId))) {
@@ -259,7 +290,12 @@ reviewsEl.addEventListener('click', async event => {
   if (button.dataset.openLesson) return openLesson(Number(button.dataset.openLesson));
   if (button.dataset.lessonFilter) {
     lessonFilter = button.dataset.lessonFilter;
-    renderLessonHistory();
+    for (const tab of reviewsEl.querySelectorAll('[data-lesson-filter]')) {
+      const selected = tab.dataset.lessonFilter === lessonFilter;
+      tab.classList.toggle('tab-active', selected);
+      tab.setAttribute('aria-pressed', String(selected));
+    }
+    reviewsEl.querySelector('#lesson-history-results').innerHTML = lessonHistoryResults();
     return;
   }
   const action = button.dataset.action;
