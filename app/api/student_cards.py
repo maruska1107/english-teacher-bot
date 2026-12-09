@@ -67,6 +67,7 @@ def homework_to_response(homework) -> StudentHomeworkRead:
         wins_text=homework.wins_text,
         focus_text=homework.focus_text,
         homework_items=homework.homework_items,
+        edvibe_url=homework.edvibe_url,
         new_cards_count=homework.new_cards_count,
     )
 

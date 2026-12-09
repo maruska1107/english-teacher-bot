@@ -251,6 +251,30 @@ def test_teacher_confirm_notifies_connected_students_with_homework_and_cards_lin
     ]
 
 
+def test_edvibe_link_can_be_cleared_and_survives_older_draft_requests():
+    session = make_session()
+    _, _, _, lesson = seed_review_lesson(session)
+    client = make_client(session)
+    headers = {"x-telegram-init-data": signed_init_data(1001)}
+    base = f"/api/teacher/lesson-reviews/{lesson.id}"
+    payload = {"summary_text": "", "wins_text": "", "focus_text": "", "homework_items": []}
+    url = "https://edvibe.example/lessons/4?share=group%2F9#exercise"
+
+    assert client.get(base, headers=headers).json()["edvibe_url"] is None
+    for invalid_url in ("javascript:alert(1)", "http://edvibe.example/", "https://user:pass@edvibe.example/"):
+        rejected = client.patch(f"{base}/draft", headers=headers, json={**payload, "edvibe_url": invalid_url})
+        assert rejected.status_code == 422
+    saved = client.patch(f"{base}/draft", headers=headers, json={**payload, "edvibe_url": f" {url} "})
+    assert saved.status_code == 200
+    assert saved.json()["edvibe_url"] == url
+
+    old_client = client.patch(f"{base}/draft", headers=headers, json=payload)
+    assert old_client.json()["edvibe_url"] == url
+    cleared = client.patch(f"{base}/draft", headers=headers, json={**payload, "edvibe_url": ""})
+    assert cleared.status_code == 200
+    assert cleared.json()["edvibe_url"] is None
+
+
 def test_group_preview_saves_edits_and_publishes_to_all_members():
     session = make_session()
     teacher, _, profile, lesson = seed_review_lesson(session)
@@ -269,8 +293,12 @@ def test_group_preview_saves_edits_and_publishes_to_all_members():
     assert detail["recipients"] == [
         {"name": "Аня", "telegram_connected": True}, {"name": "Катя", "telegram_connected": False},
     ]
-    edits = {"summary_text": "Говорили о поездках", "wins_text": "Хорошие вопросы", "focus_text": "Past Simple",
-             "homework_items": ["Новые задания"], "cards": [{"id": detail["cards"][0]["id"], "term": "trip"}]}
+    url = "https://edvibe.example/lessons/4?share=group%2F9#exercise"
+    edits = {
+        "summary_text": "Говорили о поездках", "wins_text": "Хорошие вопросы", "focus_text": "Past Simple",
+        "homework_items": ["Новые задания"], "edvibe_url": url,
+        "cards": [{"id": detail["cards"][0]["id"], "term": "trip"}],
+    }
     updated = client.patch(f"{base}/draft", headers=headers, json=edits)
     assert updated.status_code == 200
     assert client.get(base, headers=headers).json()["cards"][0]["term"] == "trip"
@@ -278,10 +306,13 @@ def test_group_preview_saves_edits_and_publishes_to_all_members():
     assert published.status_code == 200
     assert published.json()["unlinked_count"] == 1
     assert published.json()["homework_items"] == ["Новые задания"]
+    assert {row.edvibe_url for row in session.query(StudentHomework).all()} == {url}
     assert {tuple(row.homework_items) for row in session.query(StudentHomework).all()} == {("Новые задания",)}
     assert [row.lesson_id for row in session.query(StudentHomework).all()] == [lesson.id, lesson.id]
     student_headers = {"x-telegram-init-data": signed_init_data(3003)}
-    assert client.get("/api/student/homework", headers=student_headers).json()["items"][0]["lesson_id"] == lesson.id
+    student_homework = client.get("/api/student/homework", headers=student_headers).json()["items"][0]
+    assert student_homework["lesson_id"] == lesson.id
+    assert student_homework["edvibe_url"] == url
     published_cards = client.get("/api/student/cards", headers=student_headers).json()["cards"]
     assert len(published_cards) == 2
     assert {card["lesson_id"] for card in published_cards} == {lesson.id}

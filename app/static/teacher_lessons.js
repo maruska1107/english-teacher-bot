@@ -82,6 +82,7 @@ function draftFor(lesson) {
   if (!canEditLesson(lesson)) lessonDrafts.delete(lesson.lesson_id);
   const fields = Object.fromEntries(reviewFields.map(([name]) => [name, lesson[name]]));
   fields.homework_items = fields.homework_items.join('\n');
+  fields.edvibe_url = lesson.edvibe_url ?? '';
   const cards = new Map(lesson.cards.map(card => [card.id, { ...card }]));
   const record = { lesson, fields, cards, version: 0, saved: 0, pending: null, timer: null };
   if (canEditLesson(lesson)) lessonDrafts.set(lesson.lesson_id, record);
@@ -106,7 +107,9 @@ function lessonMaterials(record) {
   }).join('');
   const vocabulary = [...record.cards.values()].map(card => `<li><strong>${escapeHtml(card.term)}</strong> —
     ${escapeHtml(card.translation_ru)}${card.example_sentence ? `<p>${escapeHtml(card.example_sentence)}</p>` : ''}</li>`);
-  return `<section class="panel">${textBlocks || '<p>Задания и итоги не добавлены.</p>'}
+  const edvibeLink = edvibeHomeworkLink(record.fields.edvibe_url);
+  return `<section class="panel">${textBlocks || (edvibeLink ? '' : '<p>Задания и итоги не добавлены.</p>')}
+    ${edvibeLink}
     ${vocabulary.length ? `<h3>Слова урока</h3><ul>${vocabulary.join('')}</ul>` : ''}</section>`;
 }
 
@@ -135,7 +138,11 @@ function renderLesson(record, { preview = false, notice = '' } = {}) {
     <textarea id="review-${name}" name="${name}" maxlength="12000" data-review-field>${escapeHtml(record.fields[name])}</textarea>`).join('');
   const cards = [...record.cards.values()].map(reviewCardTemplate).join('');
   reviewsEl.innerHTML = `${back}${header}${help}${recipientTemplate(lesson)}
-    <article data-lesson-id="${lesson.lesson_id}"><div class="panel">${fields}</div>
+    <article data-lesson-id="${lesson.lesson_id}"><div class="panel">${fields}
+      <label for="review-edvibe-url">Ссылка на задание в Edvibe (необязательно)</label>
+      <input id="review-edvibe-url" name="edvibe_url" type="url" inputmode="url" maxlength="2048"
+        placeholder="https://…" value="${escapeHtml(record.fields.edvibe_url)}" data-review-field>
+    </div>
     <h2>Слова урока</h2>${cards || '<p class="lead">Новых карточек по этому уроку нет.</p>'}
     <div class="actions"><button type="button" class="secondary" data-action="save-review">Сохранить</button>
       <button type="button" class="primary" data-action="preview-review">Посмотреть перед отправкой</button></div>
@@ -187,7 +194,11 @@ async function saveLessonDraft(record) {
     id, term: term.trim(), translation_ru: translation_ru.trim(), example_sentence,
   }));
   if (cards.some(card => !card.term || !card.translation_ru)) throw new Error('В карточке нужны слово и перевод.');
-  const payload = { ...record.fields, cards,
+  const edvibeUrl = record.fields.edvibe_url.trim();
+  if (edvibeUrl && (!/^https:\/\//i.test(edvibeUrl) || !safeHttpsUrl(edvibeUrl))) {
+    throw new Error('Вставьте полную ссылку на задание, начиная с https://.');
+  }
+  const payload = { ...record.fields, cards, edvibe_url: edvibeUrl || null,
     homework_items: record.fields.homework_items.split('\n').map(item => item.trim()).filter(Boolean) };
   reviewNotice(record, 'Сохраняю…');
   record.pending = api(`/api/teacher/lesson-reviews/${record.lesson.lesson_id}/draft`, {

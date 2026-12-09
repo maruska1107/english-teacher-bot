@@ -38,6 +38,7 @@ class StudentHomeworkRead(BaseModel):
     wins_text: str
     focus_text: str
     homework_items: list[str]
+    edvibe_url: str | None = None
     new_cards_count: int
 
 

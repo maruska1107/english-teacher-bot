@@ -1,10 +1,12 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, HttpUrl, TypeAdapter, field_validator
 
 from app.schemas.cards import VocabularyCardRead, VocabularyCardUpdate
 from app.schemas.student_cards import StudentHomeworkRead
+
+_edvibe_url_adapter = TypeAdapter(HttpUrl)
 
 
 class TeacherLessonReviewRead(BaseModel):
@@ -33,6 +35,18 @@ class LessonReviewContent(BaseModel):
     wins_text: str = Field(max_length=12000)
     focus_text: str = Field(max_length=12000)
     homework_items: list[str] = Field(max_length=100)
+    edvibe_url: str | None = Field(default=None, max_length=2048)
+
+    @field_validator("edvibe_url")
+    @classmethod
+    def validate_edvibe_url(cls, value: str | None) -> str | None:
+        link = (value or "").strip()
+        if not link:
+            return None
+        parsed = _edvibe_url_adapter.validate_python(link)
+        if not link.lower().startswith("https://") or parsed.username or parsed.password:
+            raise ValueError("Введите полную HTTPS-ссылку на задание")
+        return link
 
 
 class LessonReviewCardUpdate(VocabularyCardUpdate):

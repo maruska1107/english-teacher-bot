@@ -365,6 +365,10 @@ button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .homework-list li::before { content: "•"; margin-right: 8px; color: var(--primary); font-weight: 700; }
 .homework-actions { justify-content: flex-start; }
 .homework-actions .known { background: var(--primary); color: #fff; border-color: var(--primary); min-height: 44px; }
+.edvibe-homework-link { display: inline-flex; align-items: center; justify-content: center; text-align: center;
+  min-height: 44px; padding: 10px 14px; border-radius: 12px; background: var(--primary); color: #fff;
+  font-weight: 650; text-decoration: none; }
+.edvibe-homework-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .homework-previous { border-top: 1px solid var(--border); }
 .empty {
   padding: 20px;
@@ -700,9 +704,14 @@ function renderCardList() {
 function homeworkCardTemplate(item) {
   const title = item.slot === "current" ? "Текущее ДЗ" : "Предыдущее ДЗ";
   const cardClass = item.slot === "current" ? "homework-card" : "homework-card homework-previous";
+  const edvibeUrl = safeHttpsUrl(item.edvibe_url);
   const homeworkList = item.homework_items.length
     ? item.homework_items.map((entry) => `<li>${escapeHtml(entry)}</li>`).join("")
-    : "<li>К этому уроку задания нет.</li>";
+    : edvibeUrl ? "" : "<li>К этому уроку задания нет.</li>";
+  const edvibeLink = edvibeUrl
+    ? `<div class="actions homework-actions"><a class="edvibe-homework-link" href="${escapeHtml(edvibeUrl)}"
+        target="_blank" rel="noopener noreferrer">Открыть задание в Edvibe</a></div>`
+    : "";
   const lessonId = item.lesson_id;
   const lessonCardCount = allCards.filter(card => card.lesson_id === lessonId).length;
   const cardsButton = Number.isSafeInteger(lessonId) && lessonId > 0 && (lessonCardCount || item.new_cards_count)
@@ -723,7 +732,8 @@ function homeworkCardTemplate(item) {
     <article class="${cardClass}"${lessonId === openedHomeworkId ? ' id="homework-from-notice"' : ''}>
       <h2>${title}</h2>
       <p class="homework-date">${escapeHtml(item.lesson_date_label)}</p>
-      <div class="homework-block"><ul class="homework-list">${homeworkList}</ul></div>
+      ${homeworkList ? `<div class="homework-block"><ul class="homework-list">${homeworkList}</ul></div>` : ""}
+      ${edvibeLink}
       ${cardsButton}
       ${summaryBlock}
       ${winsBlock}

@@ -258,6 +258,7 @@ def test_student_can_list_current_and_previous_homework():
                 "wins_text": "Хорошо использовала лексику.",
                 "focus_text": "was / were",
                 "homework_items": ["Exercise 4, page 32", "повторить 8 слов"],
+                "edvibe_url": None,
                 "new_cards_count": 8,
             },
             {
@@ -268,6 +269,7 @@ def test_student_can_list_current_and_previous_homework():
                 "wins_text": "Более длинные ответы.",
                 "focus_text": "Past Simple questions",
                 "homework_items": ["old homework"],
+                "edvibe_url": None,
                 "new_cards_count": 5,
             },
         ]

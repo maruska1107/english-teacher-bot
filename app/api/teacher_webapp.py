@@ -156,6 +156,7 @@ textarea { min-height: 86px; resize: vertical; }
 .help-item p { color: var(--muted); font-size: 14px; margin: 0; line-height: 1.6; }
 .help-link { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 47px; border-radius: 12px;
   padding: 12px; text-decoration: none; background: var(--primary-soft); color: var(--primary-soft-text); font-size: 14px; font-weight: 600; }
+.edvibe-homework-link { width: fit-content; margin: 10px 0 0; }
 .lesson-row .profile-info strong, .lesson-row .profile-info span { display: block; overflow-wrap: anywhere; }
 .lesson-row > .badge { flex-shrink: 0; max-width: 46%; }
 .lesson-help { margin-bottom: 16px; }
@@ -290,6 +291,12 @@ function safeHttpsUrl(value) {
   } catch (_) {
     return "";
   }
+}
+
+function edvibeHomeworkLink(value) {
+  const url = safeHttpsUrl(value);
+  return url ? `<a class="help-link edvibe-homework-link" href="${escapeHtml(url)}" target="_blank"
+    rel="noopener noreferrer">Открыть задание в Edvibe</a>` : "";
 }
 
 async function api(path, options = {}) {
@@ -708,9 +715,10 @@ function studentTabClass(tab) {
 
 function homeworkBlockTemplate(item) {
   const title = item.slot === "current" ? "Текущее ДЗ" : "Предыдущее ДЗ";
+  const edvibeLink = edvibeHomeworkLink(item.edvibe_url);
   const homework = (item.homework_items || []).length
     ? `<ul>${item.homework_items.map((homeworkItem) => `<li>${escapeHtml(homeworkItem)}</li>`).join("")}</ul>`
-    : '<p class="readonly-line">Домашка не указана.</p>';
+    : edvibeLink ? "" : '<p class="readonly-line">Домашка не указана.</p>';
   return `
     <article class="card">
       <h3>${title}</h3>
@@ -719,7 +727,7 @@ function homeworkBlockTemplate(item) {
       ${item.wins_text ? `<p><strong>Что получилось:</strong><br>${escapeHtml(item.wins_text)}</p>` : ""}
       ${item.focus_text ? `<p><strong>Фокус:</strong><br>${escapeHtml(item.focus_text)}</p>` : ""}
       <h3>📝 Домашка</h3>
-      ${homework}
+      ${homework}${edvibeLink}
       <span class="badge badge-new">${Number(item.new_cards_count || 0)} новых слов</span>
     </article>`;
 }

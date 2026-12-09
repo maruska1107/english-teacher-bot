@@ -20,6 +20,7 @@ class StudentHomeworkRepository:
         focus_text: str,
         homework_items: list[str],
         new_cards_count: int,
+        edvibe_url: str | None = None,
     ) -> StudentHomework:
         previous = self._get_slot(student_id, "previous")
         if previous is not None:
@@ -41,6 +42,7 @@ class StudentHomeworkRepository:
             wins_text=wins_text.strip(),
             focus_text=focus_text.strip(),
             homework_items=[item.strip() for item in homework_items if item.strip()],
+            edvibe_url=edvibe_url,
             new_cards_count=max(0, new_cards_count),
         )
         self.session.add(homework)

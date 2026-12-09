@@ -294,7 +294,10 @@ def save_lesson_draft(
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Карточка уже изменилась. Обновите урок.")
         update = VocabularyCardUpdate.model_validate(edit.model_dump(exclude={"id"}, exclude_unset=True))
         repository.update_card(cards[edit.id], update)
-    lesson.review_draft = payload.model_dump(exclude={"cards"})
+    lesson.review_draft = {
+        **(lesson.review_draft or {}),
+        **payload.model_dump(exclude={"cards"}, exclude_unset=True),
+    }
     session.commit()
     return _lesson_detail(session, lesson)
 
