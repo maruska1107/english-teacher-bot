@@ -1,7 +1,16 @@
 import logging
 from collections.abc import Awaitable, Callable
 
-from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, Update, WebAppInfo
+from telegram import (
+    BotCommand,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    MenuButtonWebApp,
+    ReplyKeyboardMarkup,
+    Update,
+    WebAppInfo,
+)
+from telegram.error import TelegramError
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
 
 from app.core.config import Settings, get_settings
@@ -9,6 +18,7 @@ from app.db.session import SessionLocal
 from app.telegram.commands import TelegramCommandService
 from app.telegram.keyboards import ADD_MEETING_BUTTON, CABINET_BUTTON, HELP_BUTTON, REPORT_BUTTON, ZOOM_BUTTON
 from app.telegram.notifier import is_silent_telegram_chat
+from app.telegram.webapp_links import CABINET_ENTRY_URL
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +41,12 @@ BOT_COMMANDS = (BotCommand("start", "Открыть главное меню"), B
 
 async def register_bot_commands(application: Application) -> None:
     await application.bot.set_my_commands(BOT_COMMANDS)
+    try:
+        await application.bot.set_chat_menu_button(
+            menu_button=MenuButtonWebApp(text="Кабинет", web_app=WebAppInfo(url=CABINET_ENTRY_URL)),
+        )
+    except TelegramError as exc:
+        logger.warning("Cannot register the Telegram cabinet menu: %s", type(exc).__name__)
 
 
 class BotGateway:

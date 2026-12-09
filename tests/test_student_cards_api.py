@@ -101,6 +101,27 @@ def seed_student_cards(session: Session) -> tuple[Student, VocabularyCard, Vocab
     return student, visible_card, draft_card
 
 
+def test_cabinet_entry_selects_student_and_teacher_after_validating_telegram_data():
+    session = make_session()
+    seed_student_cards(session)
+    client = make_client(session)
+    client.app.dependency_overrides[get_settings] = lambda: Settings(
+        app_env="test", telegram_bot_token="test-bot-token", allowed_telegram_teacher_ids="1001,1002,3003",
+    )
+    entry = client.get("/cabinet")
+    assert entry.status_code == 200
+    assert "location.replace" in entry.text
+
+    url = "/api/cabinet/destination"
+    for user_id, path in [(1001, "/teacher/cards"), (1002, "/teacher/cards"), (3003, "/student/cards")]:
+        result = client.get(url, headers={"x-telegram-init-data": signed_init_data(user_id)})
+        assert result.status_code == 200
+        assert result.json() == {"path": path}
+    assert client.get(url).status_code == 401
+    assert client.get(url, headers={"x-telegram-init-data": signed_init_data(1001, "wrong-token")}).status_code == 401
+    assert client.get(url, headers={"x-telegram-init-data": signed_init_data(9999)}).status_code == 403
+
+
 def test_student_can_list_only_published_cards_from_own_profiles():
     session = make_session()
     _, visible_card, _ = seed_student_cards(session)

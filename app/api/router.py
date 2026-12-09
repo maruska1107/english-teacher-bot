@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.api.cabinet import router as cabinet_router
 from app.api.health import router as health_router
 from app.api.landing import router as landing_router
 from app.api.student_cards import homework_router as student_homework_router
@@ -13,6 +14,7 @@ from app.api.teacher_webapp import router as teacher_webapp_router
 from app.api.zoom import router as zoom_router
 
 api_router = APIRouter()
+api_router.include_router(cabinet_router)
 api_router.include_router(health_router)
 api_router.include_router(landing_router)
 api_router.include_router(student_cards_router)

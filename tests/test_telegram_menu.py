@@ -60,7 +60,7 @@ async def test_start_displays_cabinet_and_menu_for_connected_teacher(menu_env):
     greeting, next_action = context.bot.send_message.call_args_list
     keyboard = greeting.kwargs["reply_markup"]
     assert [[button.text for button in row] for row in keyboard.keyboard] == [
-        [CABINET_BUTTON], [REPORT_BUTTON, ADD_MEETING_BUTTON], [ZOOM_BUTTON, HELP_BUTTON],
+        [REPORT_BUTTON, ADD_MEETING_BUTTON], [ZOOM_BUTTON, HELP_BUTTON],
     ]
     assert keyboard.resize_keyboard and keyboard.is_persistent
     assert next_action.kwargs["reply_markup"].inline_keyboard[1][0].web_app.url == "https://englishtutorai.ru/teacher/cards"

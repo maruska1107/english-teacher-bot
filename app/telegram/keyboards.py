@@ -1,16 +1,18 @@
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, WebAppInfo
 
+from app.telegram.webapp_links import TEACHER_WEBAPP_URL
+
 REPORT_BUTTON = "📋 Последний отчёт"
 ADD_MEETING_BUTTON = "➕ Добавить конференцию"
 ZOOM_BUTTON = "⚙️ Мой Zoom"
 HELP_BUTTON = "❓ Как пользоваться"
 CABINET_BUTTON = "Открыть кабинет"
-CABINET_URL = "https://englishtutorai.ru/teacher/cards"
+CABINET_URL = TEACHER_WEBAPP_URL
 
 
 def main_menu() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
-        [[CABINET_BUTTON], [REPORT_BUTTON, ADD_MEETING_BUTTON], [ZOOM_BUTTON, HELP_BUTTON]],
+        [[REPORT_BUTTON, ADD_MEETING_BUTTON], [ZOOM_BUTTON, HELP_BUTTON]],
         resize_keyboard=True,
         is_persistent=True,
         input_field_placeholder="Выберите действие в меню",

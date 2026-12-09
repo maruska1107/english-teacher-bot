@@ -7,6 +7,7 @@ class FakeBot:
         self.messages: list[tuple[int, str]] = []
         self.webapp_messages: list[tuple[int, str, object]] = []
         self.commands = None
+        self.menu_button = None
 
     async def send_message(self, chat_id: int, text: str, reply_markup=None) -> None:
         if reply_markup is None:
@@ -16,6 +17,9 @@ class FakeBot:
 
     async def set_my_commands(self, commands) -> None:
         self.commands = commands
+
+    async def set_chat_menu_button(self, menu_button) -> None:
+        self.menu_button = menu_button
 
 
 class FakeApplication:
@@ -48,6 +52,8 @@ async def test_register_bot_commands_sets_telegram_command_menu():
 
     await register_bot_commands(application)
 
+    assert application.bot.menu_button.text == "Кабинет"
+    assert application.bot.menu_button.web_app.url == "https://englishtutorai.ru/cabinet"
     assert application.bot.commands == BOT_COMMANDS
     command_names = [command.command for command in BOT_COMMANDS]
     assert command_names == ["start", "help"]
