@@ -14,48 +14,21 @@ CARD_UI_SCRIPT = (STATIC_DIR / "student_card_ui.js").read_text(encoding="utf-8")
 def _asset_data_uri(filename: str) -> str:
     data = (STATIC_DIR / "assets" / filename).read_bytes()
     encoded = base64.b64encode(data).decode("ascii")
-    return f"data:image/png;base64,{encoded}"
+    return f"data:image/jpeg;base64,{encoded}"
 
 
-MASCOT_AVATAR_SRC = _asset_data_uri("tutorhelper-cat-avatar.png")
+LONDON_STUDIO_SRC = _asset_data_uri("tutorhelper-london-studio.jpg")
+THEME_STYLE = (STATIC_DIR / "webapp_theme.css").read_text(encoding="utf-8")
 
 STYLE = """
-:root {
-  color-scheme: light;
-  --page-bg: #fbf9fc;
-  --surface: #ffffff;
-  --surface-tint: #f7f1fb;
-  --text: #191438;
-  --muted: #7c758d;
-  --border: #ebe6f0;
-  --primary: #7664b7;
-  --primary-dark: #5f4da2;
-  --primary-soft: #f0eafd;
-  --primary-soft-text: #6c5aa8;
-  --learning-bg: #fff7df;
-  --learning-text: #6f5a19;
-  --learning-border: #f3e6bd;
-  --known-bg: #eaf8f0;
-  --known-text: #317753;
-  --known-border: #d2eddd;
-  --danger-soft: #fff0f3;
-  --badge-bg: #ddf5ec;
-  --badge-text: #2c8765;
-  --error-bg: #fff0f3;
-  --error-text: #9b4659;
-  --shadow: 0 18px 44px rgba(42, 31, 83, 0.10);
-}
 * { box-sizing: border-box; }
 html { scrollbar-gutter: stable; }
 body {
   margin: 0;
   min-height: 100vh;
   overflow-y: scroll;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-  background:
-    radial-gradient(circle at 18% 8%, rgba(237, 229, 255, 0.75), transparent 32%),
-    radial-gradient(circle at 82% 18%, rgba(255, 235, 214, 0.60), transparent 26%),
-    var(--page-bg);
+  font-family: var(--sans);
+  background: var(--page-bg);
   color: var(--text);
 }
 .page {
@@ -70,20 +43,21 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  margin: 2px 0 18px;
+  margin: 0 0 16px;
+  padding: 2px 0 16px;
+  border-bottom: 1px solid var(--border);
 }
-.brand { display: none; }
-.cat-avatar {
-  width: 44px;
-  height: 44px;
+.brand { color: var(--primary); font: 700 17px/1.2 var(--serif); letter-spacing: -.3px; }
+.studio-photo {
+  width: 108px;
+  height: 83px;
   flex: 0 0 auto;
-  border-radius: 999px;
-  overflow: hidden;
-  background: #d8c9fb;
-  border: 1px solid #ded3f0;
-  box-shadow: 0 8px 18px rgba(118, 100, 183, 0.18);
+  display: block;
+  object-fit: cover;
+  object-position: center;
+  border: 1px solid var(--border);
+  border-radius: 12px;
 }
-.cat-avatar-img { width: 100%; height: 100%; display: block; object-fit: cover; }
 .ui-icon {
   width: 22px;
   height: 22px;
@@ -99,18 +73,16 @@ body {
 .button-icon { display: block; margin: 0 auto 5px; }
 .inline-icon { width: 18px; height: 18px; vertical-align: -3px; }
 .section-title {
-  margin: 0;
-  font-size: 30px;
-  line-height: 1.05;
-  letter-spacing: -0.9px;
-  font-weight: 950;
+  margin: 4px 0 0;
+  font: 700 clamp(25px, 8vw, 36px)/1.05 var(--serif);
+  letter-spacing: -.8px;
 }
 .status {
   min-height: 0;
   margin: 0;
   color: var(--muted);
   font-size: 14px;
-  font-weight: 750;
+  font-weight: 650;
 }
 .status:empty { display: none; }
 .toolbar {
@@ -120,14 +92,14 @@ body {
   margin: 0 0 14px;
 }
 .mode-button, .tab-active {
-  background: linear-gradient(180deg, #806cc1, var(--primary));
+  background: var(--primary);
   color: #ffffff;
   border-color: transparent;
-  box-shadow: 0 10px 20px rgba(118, 100, 183, 0.22);
+  box-shadow: 0 10px 20px rgba(118, 36, 62, 0.15);
 }
 .secondary-button {
-  background: rgba(255, 255, 255, 0.92);
-  color: #625d70;
+  background: var(--surface);
+  color: var(--muted);
   border-color: var(--border);
 }
 button {
@@ -136,12 +108,14 @@ button {
   border-radius: 14px;
   padding: 12px 14px;
   font-size: 15px;
-  font-weight: 850;
+  font-family: var(--sans);
+  font-weight: 650;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
   transition: transform 120ms ease, box-shadow 120ms ease, background 120ms ease;
 }
 button:active { transform: translateY(1px) scale(0.99); }
-button:focus-visible { outline: 3px solid rgba(118, 100, 183, 0.34); outline-offset: 2px; }
+button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .study-area, .card-list { margin-top: 0; }
 .card-mode-switch {
   display: grid;
@@ -151,7 +125,7 @@ button:focus-visible { outline: 3px solid rgba(118, 100, 183, 0.34); outline-off
   padding: 4px;
   border: 1px solid var(--border);
   border-radius: 16px;
-  background: rgba(255, 255, 255, 0.86);
+  background: var(--surface-tint);
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.9);
 }
 .card-mode-switch button {
@@ -167,35 +141,11 @@ button:focus-visible { outline: 3px solid rgba(118, 100, 183, 0.34); outline-off
   font-size: 15px;
 }
 .card-mode-tab-active {
-  background: linear-gradient(180deg, #806cc1, var(--primary));
+  background: var(--primary);
   color: #ffffff;
-  box-shadow: 0 8px 16px rgba(118, 100, 183, 0.22);
+  box-shadow: 0 8px 16px rgba(118, 36, 62, 0.15);
 }
-.card-mode-tab { background: transparent; color: #6c6678; }
-.section-pill {
-  display: grid;
-  grid-template-columns: 1fr;
-  margin: 4px 0 12px;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.86);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.9);
-}
-.section-pill span {
-  height: 42px;
-  min-height: 42px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  border-radius: 12px;
-  background: linear-gradient(180deg, #806cc1, var(--primary));
-  color: #ffffff;
-  font-size: 15px;
-  font-weight: 850;
-  box-shadow: 0 8px 16px rgba(118, 100, 183, 0.22);
-}
+.card-mode-tab { background: transparent; color: var(--muted); }
 .filter-switch {
   grid-template-columns: repeat(2, max-content);
   justify-content: flex-start;
@@ -213,7 +163,7 @@ button:focus-visible { outline: 3px solid rgba(118, 100, 183, 0.34); outline-off
   font-size: 13px;
 }
 .filter-chip-active { background: var(--badge-bg); color: var(--badge-text); border-color: var(--known-border); }
-.filter-chip { background: #ffffff; color: #625d70; }
+.filter-chip { background: #ffffff; color: var(--muted); }
 .study-meta {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -221,18 +171,18 @@ button:focus-visible { outline: 3px solid rgba(118, 100, 183, 0.34); outline-off
   gap: 10px;
   margin: 0 0 16px;
 }
-.study-progress { color: #6c6678; font-size: 15px; font-weight: 850; }
+.study-progress { color: var(--muted); font-size: 15px; font-weight: 650; }
 .progress-track {
   height: 5px;
   margin-top: 9px;
   overflow: hidden;
   border-radius: 999px;
-  background: #e8e5ed;
+  background: var(--surface-tint);
 }
 .progress-fill {
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--primary), #b09be9);
+  background: var(--primary);
 }
 .badge {
   display: inline-flex;
@@ -243,27 +193,29 @@ button:focus-visible { outline: 3px solid rgba(118, 100, 183, 0.34); outline-off
   background: var(--badge-bg);
   color: var(--badge-text);
   font-size: 13px;
-  font-weight: 900;
+  font-weight: 700;
   white-space: nowrap;
 }
 .flashcard {
-  min-height: 390px;
+  min-height: 290px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  justify-content: center;
   gap: 10px;
   margin: 0;
   padding: 22px 20px 16px;
-  border: 2px solid #e2d7fb;
-  border-radius: 28px;
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: var(--shadow), inset 0 0 0 1px rgba(255,255,255,0.85);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--primary);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
   text-align: center;
   cursor: pointer;
   user-select: none;
 }
-.flashcard-with-image { min-height: 468px; }
-.flashcard:focus-visible { outline: 4px solid rgba(118, 100, 183, 0.30); outline-offset: 4px; }
+.flashcard-with-image { min-height: 416px; justify-content: flex-start; }
+.flashcard:focus-visible { outline: 4px solid var(--focus); outline-offset: 4px; }
 .flashcard-head {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) 44px;
@@ -275,16 +227,14 @@ button:focus-visible { outline: 3px solid rgba(118, 100, 183, 0.34); outline-off
   margin: 0;
   color: var(--primary);
   font-size: 16px;
-  font-weight: 950;
+  font-weight: 700;
 }
 
 .flashcard-main {
   margin: 0;
   color: var(--text);
-  font-size: clamp(38px, 12vw, 52px);
-  line-height: 1.02;
-  letter-spacing: -1.2px;
-  font-weight: 950;
+  font: 700 clamp(36px, 11vw, 50px)/1.04 var(--serif);
+  letter-spacing: -1px;
   overflow-wrap: anywhere;
 }
 .flashcard-image-wrapper {
@@ -306,7 +256,7 @@ button:focus-visible { outline: 3px solid rgba(118, 100, 183, 0.34); outline-off
   border: 0;
   border-radius: 16px;
   background: var(--primary-soft);
-  box-shadow: inset 0 0 0 1px rgba(42,31,83,0.05);
+  box-shadow: inset 0 0 0 1px rgba(34, 37, 45, 0.05);
 }
 .flashcard-image-attribution {
   max-height: 42px;
@@ -316,7 +266,7 @@ button:focus-visible { outline: 3px solid rgba(118, 100, 183, 0.34); outline-off
   overflow-wrap: anywhere;
   white-space: normal;
   user-select: text;
-  color: #8f879d;
+  color: var(--muted);
 }
 .flashcard-image-attribution a { color: var(--primary-soft-text); }
 .flashcard-image-placeholder {
@@ -329,7 +279,7 @@ button:focus-visible { outline: 3px solid rgba(118, 100, 183, 0.34); outline-off
   background: var(--primary-soft);
   color: var(--primary-soft-text);
   font-size: 14px;
-  font-weight: 850;
+  font-weight: 650;
   text-align: center;
 }
 .flashcard-image-placeholder[hidden], .flashcard-image-failed .flashcard-image { display: none; }
@@ -349,9 +299,9 @@ button:focus-visible { outline: 3px solid rgba(118, 100, 183, 0.34); outline-off
   color: var(--text);
   font-size: 20px;
   line-height: 1.28;
-  font-weight: 850;
+  font-weight: 650;
 }
-.flip-hint { margin-top: -6px; color: #aaa3b5; font-size: 14px; font-weight: 750; }
+.flip-hint { margin-top: -6px; color: var(--muted); font-size: 14px; font-weight: 650; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; justify-content: center; }
 .study-actions {
   display: grid;
@@ -369,7 +319,7 @@ button:focus-visible { outline: 3px solid rgba(118, 100, 183, 0.34); outline-off
   border-radius: 16px;
   line-height: 1.12;
 }
-.study-actions small { display: block; color: rgba(80,72,95,0.70); font-size: 12px; font-weight: 750; }
+.study-actions small { display: block; color: rgba(80,72,95,0.70); font-size: 12px; font-weight: 650; }
 .learning { background: var(--learning-bg); color: var(--learning-text); border-color: var(--learning-border); }
 .known { background: var(--known-bg); color: var(--known-text); border-color: var(--known-border); }
 .study-actions button:disabled {
@@ -383,9 +333,9 @@ button:focus-visible { outline: 3px solid rgba(118, 100, 183, 0.34); outline-off
   margin: 10px 0;
   padding: 16px;
   border: 1px solid var(--border);
-  border-radius: 20px;
-  background: rgba(255,255,255,0.94);
-  box-shadow: 0 8px 24px rgba(42,31,83,0.05);
+  border-radius: 15px;
+  background: var(--surface);
+  box-shadow: 0 4px 14px rgba(34, 37, 45, 0.04);
   color: var(--text);
 }
 .list-card {
@@ -399,26 +349,30 @@ button:focus-visible { outline: 3px solid rgba(118, 100, 183, 0.34); outline-off
 .list-card .actions { margin: 0; justify-content: flex-end; }
 .list-card button { min-height: 42px; padding: 9px 12px; border-radius: 12px; font-size: 13px; }
 .summary-grid { display: grid; grid-template-columns: 1fr; gap: 10px; margin: 14px 0; }
-.summary-card h2, .section-card h2 { margin: 0 0 12px; font-size: 22px; letter-spacing: -0.4px; }
-.summary-line { margin: 8px 0; color: var(--muted); font-weight: 750; }
-.summary-value { font-size: 24px; font-weight: 950; color: var(--primary); }
-.homework-card h2 { margin: 0 0 8px; font-size: 22px; letter-spacing: -0.4px; }
-.homework-date { margin: 0 0 14px; color: var(--muted); font-weight: 850; }
+.summary-card h2, .section-card h2 { margin: 0 0 12px; font: 700 24px/1.15 var(--serif); }
+.summary-line { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  margin: 0; padding: 9px 0; color: var(--muted); border-bottom: 1px solid var(--border); }
+.summary-line:last-child { border-bottom: 0; }
+.summary-value { font: 700 24px/1.15 var(--serif); color: var(--primary); }
+.homework-card { border-top: 3px solid var(--primary); }
+.homework-card h2 { margin: 0 0 8px; font: 700 24px/1.15 var(--serif); }
+.homework-date { margin: 0 0 14px; color: var(--muted); font-weight: 650; }
 .homework-block { margin: 14px 0; }
 .homework-block h3 { margin: 0 0 7px; font-size: 16px; }
 .homework-block p { margin: 0; color: var(--muted); line-height: 1.48; white-space: pre-wrap; }
 .homework-list { margin: 8px 0 0; padding: 0; list-style: none; }
-.homework-list li { margin: 8px 0; color: var(--text); font-weight: 720; }
-.homework-list li::before { content: "•"; margin-right: 8px; color: var(--primary); font-weight: 950; }
+.homework-list li { margin: 8px 0; color: var(--text); font-weight: 550; }
+.homework-list li::before { content: "•"; margin-right: 8px; color: var(--primary); font-weight: 700; }
 .homework-actions { justify-content: flex-start; }
-.homework-previous { background: rgba(255,255,255,0.72); }
+.homework-actions .known { background: var(--primary); color: #fff; border-color: var(--primary); min-height: 44px; }
+.homework-previous { border-top: 1px solid var(--border); }
 .empty {
   padding: 20px;
   border: 1px solid var(--border);
   border-radius: 20px;
-  background: var(--badge-bg);
-  color: var(--badge-text);
-  font-weight: 850;
+  background: var(--surface-tint);
+  color: var(--muted);
+  font-weight: 650;
 }
 .error { padding: 14px; border-radius: 16px; background: var(--error-bg); color: var(--error-text); }
 .bottom-nav {
@@ -434,9 +388,9 @@ button:focus-visible { outline: 3px solid rgba(118, 100, 183, 0.34); outline-off
   padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
   border: 1px solid var(--border);
   border-bottom: 0;
-  border-radius: 26px 26px 0 0;
-  background: rgba(255,255,255,0.96);
-  box-shadow: 0 -8px 24px rgba(42,31,83,0.08);
+  border-radius: 18px 18px 0 0;
+  background: var(--nav-bg);
+  box-shadow: 0 -8px 24px rgba(34, 37, 45, 0.08);
   backdrop-filter: blur(14px);
 }
 .bottom-nav button {
@@ -445,12 +399,12 @@ button:focus-visible { outline: 3px solid rgba(118, 100, 183, 0.34); outline-off
   border: 0;
   border-radius: 16px;
   background: transparent;
-  color: #686277;
+  color: var(--muted);
   box-shadow: none;
   font-size: 12px;
 }
 .bottom-nav .tab-active {
-  background: transparent;
+  background: var(--primary-soft);
   color: var(--primary);
   box-shadow: none;
 }
@@ -459,7 +413,7 @@ button:focus-visible { outline: 3px solid rgba(118, 100, 183, 0.34); outline-off
 .hidden { display: none; }
 @media (max-width: 360px) {
   .page { padding-left: 12px; padding-right: 12px; }
-  .brand { font-size: 28px; }
+  .studio-photo { width: 88px; height: 72px; }
   .section-title { font-size: 25px; }
   .toolbar button { font-size: 13px; padding: 10px 8px; }
   .flashcard { padding-left: 15px; padding-right: 15px; }
@@ -570,7 +524,6 @@ function iconSvg(name) {
     learn: '<path d="M4 8 12 4l8 4-8 4z"></path><path d="M7 10.5V15c2.5 2 7.5 2 10 0v-4.5"></path><path d="M20 8v5"></path>',
     list: '<path d="M9 6h11"></path><path d="M9 12h11"></path><path d="M9 18h11"></path><path d="M4 6h.01"></path><path d="M4 12h.01"></path><path d="M4 18h.01"></path>',
     words: '<path d="M5 5h10a4 4 0 0 1 4 4v10H9a4 4 0 0 0-4 4z"></path><path d="M5 5v18"></path><path d="M9 9h6"></path><path d="M9 13h5"></path>',
-    paw: '<path d="M8.5 11.5c-2.5 1.3-3.8 3.8-2.4 5.6 1.2 1.5 3.2.5 5.9.5s4.7 1 5.9-.5c1.4-1.8.1-4.3-2.4-5.6-1.4-.8-2.4.8-3.5.8s-2.1-1.6-3.5-.8z"></path><path d="M6.5 8.5c.8 0 1.4-.8 1.4-1.8S7.3 5 6.5 5 5.1 5.8 5.1 6.7s.6 1.8 1.4 1.8z"></path><path d="M11 7.2c.9 0 1.6-.9 1.6-2S11.9 3 11 3s-1.6.9-1.6 2.1.7 2.1 1.6 2.1z"></path><path d="M17.5 8.5c.8 0 1.4-.8 1.4-1.8S18.3 5 17.5 5s-1.4.8-1.4 1.7.6 1.8 1.4 1.8z"></path>',
     spark: '<path d="M12 3l1.6 5.1L19 10l-5.4 1.9L12 17l-1.6-5.1L5 10l5.4-1.9z"></path>',
   };
   return `<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">${icons[name] || ""}</svg>`;
@@ -606,10 +559,9 @@ function renderStats() {
   const knownPercent = total ? Math.round((known / total) * 100) : 0;
 
   statsEl.innerHTML = `
-    <div class="section-pill"><span>${iconSvg("stats")} Прогресс</span></div>
     <section class="summary-grid" aria-label="Прогресс ученика">
       <article class="summary-card">
-        <h2>Котостатистика</h2>
+        <h2>Словарный запас</h2>
         <p class="summary-line">Знаю <span class="summary-value">${known}</span></p>
         <p class="summary-line">Повторить <span class="summary-value">${learning}</span></p>
         <p class="summary-line">Новые <span class="summary-value">${newCount}</span></p>
@@ -653,12 +605,12 @@ function renderStudyCard() {
   const mainText = isFlipped ? card.translation_ru : card.term;
   const sentence = isFlipped
     ? [card.definition_en, card.example_sentence].filter(Boolean).map(escapeHtml).join("<br>")
-    : (card.example_sentence ? escapeHtml(card.example_sentence) : "Нажмите, чтобы перевернуть");
+    : escapeHtml(card.example_sentence);
   const actions = isFlipped
-    ? `<button class="learning" data-study-progress="learning">${iconSvg("paw")} Ещё учу</button>
-       <button class="known" data-study-progress="known">${iconSvg("paw")} Знаю</button>`
-    : `<button class="learning" type="button" disabled>${iconSvg("paw")} Ещё учу</button>
-       <button class="known" type="button" disabled>${iconSvg("paw")} Знаю</button>`;
+    ? `<button class="learning" data-study-progress="learning">${iconSvg("learn")} Ещё учу</button>
+       <button class="known" data-study-progress="known">${iconSvg("spark")} Знаю</button>`
+    : `<button class="learning" type="button" disabled>${iconSvg("learn")} Ещё учу</button>
+       <button class="known" type="button" disabled>${iconSvg("spark")} Знаю</button>`;
 
   const newCount = scopedCards().filter(card => card.status === "new").length;
   const newBadge = newCount ? `<span class="badge">${iconSvg("spark")} Новых слов: +${newCount}</span>` : "";
@@ -682,9 +634,9 @@ function renderStudyCard() {
       <p class="flashcard-main">${escapeHtml(mainText)}</p>
       ${image}
       <div class="flashcard-sentence">
-        <p class="flashcard-extra">${sentence || " "}</p>
+        <p class="flashcard-extra">${sentence}</p>
       </div>
-      <p class="flip-hint">Нажми, чтобы перевернуть</p>
+      ${isFlipped ? "" : '<p class="flip-hint">Нажмите, чтобы перевернуть</p>'}
     </article>
     <div class="actions study-actions">${actions}</div>
     `;
@@ -702,7 +654,7 @@ function listFilterSwitch() {
   return `
     <div class="card-mode-switch filter-switch" aria-label="Фильтр списка">
       <button type="button" class="${learningClass}" data-list-filter="learning">${iconSvg("words")} Учу</button>
-      <button type="button" class="${knownClass}" data-list-filter="known">${iconSvg("paw")} Знаю</button>
+      <button type="button" class="${knownClass}" data-list-filter="known">${iconSvg("spark")} Знаю</button>
     </div>`;
 }
 
@@ -762,7 +714,7 @@ function homeworkCardTemplate(item) {
     ? `<div class="homework-block"><h3>${iconSvg("spark")} Итоги урока</h3><p>${escapeHtml(item.summary_text)}</p></div>`
     : "";
   const winsBlock = item.wins_text
-    ? `<div class="homework-block"><h3>${iconSvg("paw")} Что получилось</h3><p>${escapeHtml(item.wins_text)}</p></div>`
+    ? `<div class="homework-block"><h3>${iconSvg("spark")} Что получилось</h3><p>${escapeHtml(item.wins_text)}</p></div>`
     : "";
   const focusBlock = item.focus_text
     ? `<div class="homework-block"><h3>${iconSvg("words")} Фокус</h3><p>${escapeHtml(item.focus_text)}</p></div>`
@@ -988,18 +940,20 @@ def _page() -> str:
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5efe5">
   <title>TutorHelper — мои занятия</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <style>{STYLE}</style>
+  <style>{THEME_STYLE}
+{STYLE}</style>
 </head>
 <body>
   <main class="page">
     <header class="app-header">
-      <h1 class="brand">TutorHelper</h1>
-      <h2 class="section-title">Мои занятия</h2>
-      <div class="cat-avatar" aria-hidden="true">
-        <img class="cat-avatar-img" src="{MASCOT_AVATAR_SRC}" alt="">
+      <div>
+        <span class="brand">TutorHelper</span>
+        <h1 class="section-title">Мои занятия</h1>
       </div>
+      <img class="studio-photo" src="{LONDON_STUDIO_SRC}" alt="" width="108" height="83">
     </header>
     <div class="toolbar" aria-label="Разделы ученика">
       <button type="button" data-section="cards" class="mode-button">
@@ -1040,9 +994,6 @@ def _page() -> str:
       Прогресс
     </button>
   </nav>
-  <script>
-    const MASCOT_AVATAR_SRC = "{MASCOT_AVATAR_SRC}";
-  </script>
   <script>{CARD_UI_SCRIPT}</script>
   <script>{SCRIPT}</script>
 </body>

@@ -179,11 +179,12 @@ def test_student_cards_webapp_page_is_available():
     assert response.text.count('data-study-progress="learning"') == 1
     assert response.text.count('data-study-progress="known"') == 1
     assert "TutorHelper" in response.text
-    assert "cat-avatar" in response.text
+    assert 'class="studio-photo"' in response.text
+    assert "data:image/jpeg;base64," in response.text
     assert "bottom-nav" in response.text
-    assert "min-height: 390px" in response.text
+    assert "min-height: 290px" in response.text
     assert ".flashcard-with-image" in response.text
-    assert "min-height: 468px" in response.text
+    assert "min-height: 416px" in response.text
     assert ".flashcard-image" in response.text
     assert "width: 100%" in response.text
     assert "height: 210px" in response.text
@@ -219,10 +220,10 @@ def test_student_cards_webapp_page_is_available():
     assert "overflow-wrap: anywhere" in response.text
     assert ".study-actions" in response.text
     assert '<div class="actions study-actions">${actions}</div>' in response.text
-    assert "#fbf9fc" in response.text
-    assert "#7664b7" in response.text
-    assert "#fff7df" in response.text
-    assert "#eaf8f0" in response.text
+    assert "#f5efe5" in response.text
+    assert "#76243e" in response.text
+    assert "#f5ead8" in response.text
+    assert "#e6ede5" in response.text
     assert "var(--tg-theme-" not in response.text
     assert "Новых слов: +${newCount}" in response.text
     assert 'data-card-mode="study"' in response.text
@@ -251,7 +252,7 @@ def test_student_cards_webapp_page_is_available():
     assert "Учить эти слова" not in response.text
     assert "renderUnlearned" not in response.text
     assert "renderStats" in response.text
-    assert "Котостатистика" in response.text
+    assert "Словарный запас" in response.text
     assert "knownPercent" in response.text
     assert "Осталось учить" in response.text
     body_before_study = response.text.split("</style>", maxsplit=1)[1].split('<section id="study"', maxsplit=1)[0]

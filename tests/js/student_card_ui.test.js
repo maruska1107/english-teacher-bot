@@ -202,9 +202,9 @@ test('student webapp exposes homework section and loads homework API', () => {
   assert.ok(studentWebappSource.includes('Предыдущее ДЗ'));
 });
 
-test('student webapp uses cat-inspired TutorHelper visual shell without adding new progress actions', () => {
+test('student webapp uses the TutorHelper visual shell without adding new progress actions', () => {
   assert.ok(studentWebappSource.includes('TutorHelper'));
-  assert.ok(studentWebappSource.includes('class="cat-avatar"'));
+  assert.ok(studentWebappSource.includes('class="studio-photo"'));
   assert.ok(studentWebappSource.includes('class="bottom-nav"'));
   assert.ok(studentWebappSource.includes('Мои занятия'));
   assert.ok(studentWebappSource.includes('Карточка ${currentIndex + 1} из ${studyCards.length}'));
@@ -216,16 +216,14 @@ test('student webapp uses cat-inspired TutorHelper visual shell without adding n
   assert.equal(studentWebappSource.includes('streak'), false);
 });
 
-test('student webapp uses unified mascot assets and outline icons without fake audio controls', () => {
-  assert.ok(studentWebappSource.includes('MASCOT_AVATAR_SRC'));
-  assert.equal(studentWebappSource.includes('MASCOT_LOUNGE_SRC'), false);
-  assert.ok(studentWebappSource.includes('tutorhelper-cat-avatar.png'));
-  assert.equal(studentWebappSource.includes('tutorhelper-cat-lounge.png'), false);
-  assert.ok(studentWebappSource.includes('class="cat-avatar-img"'));
-  assert.equal(studentWebappSource.includes('class="cat-mascot-img"'), false);
+test('student webapp uses the London header image and outline icons without fake audio controls', () => {
+  assert.ok(studentWebappSource.includes('LONDON_STUDIO_SRC'));
+  assert.ok(studentWebappSource.includes('tutorhelper-london-studio.jpg'));
+  assert.ok(studentWebappSource.includes('webapp_theme.css'));
+  assert.equal(studentWebappSource.includes('class="cat-avatar"'), false);
   assert.ok(studentWebappSource.includes('function iconSvg(name)'));
   assert.ok(studentWebappSource.includes('cards:'));
-  assert.ok(studentWebappSource.includes('iconSvg("homework")'));
+  assert.ok(studentWebappSource.includes('homework:'));
   assert.ok(studentWebappSource.includes('stats:'));
   assert.ok(studentWebappSource.includes('iconSvg("learn")'));
   assert.ok(studentWebappSource.includes('iconSvg("list")'));
