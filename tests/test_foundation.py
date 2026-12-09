@@ -169,7 +169,7 @@ def test_student_cards_webapp_page_is_available():
     assert "Все карточки" not in response.text
     assert "Повторяйте слова после уроков" not in response.text
     assert "К изучению" not in response.text
-    assert "Нажмите, чтобы перевернуть" in response.text
+    assert "Показать перевод" in response.text
     assert "studyCards" in response.text
     assert 'card.status !== "known"' in response.text
     assert "flipCard" in response.text
@@ -182,12 +182,12 @@ def test_student_cards_webapp_page_is_available():
     assert 'class="studio-photo"' in response.text
     assert "data:image/jpeg;base64," in response.text
     assert "bottom-nav" in response.text
-    assert "min-height: 290px" in response.text
+    assert "data-show-translation" in response.text
     assert ".flashcard-with-image" in response.text
-    assert "min-height: 416px" in response.text
+    assert ".flashcard-answer" in response.text
     assert ".flashcard-image" in response.text
     assert "width: 100%" in response.text
-    assert "height: 210px" in response.text
+    assert "height: var(--flashcard-image-height)" in response.text
     assert "object-fit: cover" in response.text
     assert "loading=\"lazy\"" in response.text
     assert "referrerpolicy=\"no-referrer\"" in response.text
@@ -208,7 +208,7 @@ def test_student_cards_webapp_page_is_available():
     assert 'class="flashcard-image-license"' in response.text
     assert "card?.image_source_url" in response.text
     assert "card?.image_license_url" in response.text
-    assert "grid-template-rows: 210px auto" in response.text
+    assert "grid-template-rows: var(--flashcard-image-height) auto" in response.text
     assert "overflow-wrap: anywhere" in response.text
     assert "white-space: normal" in response.text
     assert 'role="button" tabindex="0"' in response.text
@@ -225,7 +225,7 @@ def test_student_cards_webapp_page_is_available():
     assert "#f5ead8" in response.text
     assert "#e6ede5" in response.text
     assert "var(--tg-theme-" not in response.text
-    assert "Новых слов: +${newCount}" in response.text
+    assert "Новых слов <strong>${newCount}</strong>" in response.text
     assert 'data-card-mode="study"' in response.text
     assert 'data-card-mode="list"' in response.text
     assert "Учить" in response.text

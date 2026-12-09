@@ -116,6 +116,9 @@ button {
 }
 button:active { transform: translateY(1px) scale(0.99); }
 button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.studying .page { padding-top: 16px; }
+.studying .app-header { margin-bottom: 12px; padding-bottom: 12px; }
+.studying .studio-photo { width: 80px; height: 56px; }
 .study-area, .card-list { margin-top: 0; }
 .card-mode-switch {
   display: grid;
@@ -184,27 +187,18 @@ button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   border-radius: inherit;
   background: var(--primary);
 }
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 11px 13px;
-  border-radius: 16px;
-  background: var(--badge-bg);
-  color: var(--badge-text);
-  font-size: 13px;
-  font-weight: 700;
-  white-space: nowrap;
-}
+.study-new-count { color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.study-new-count strong { margin-left: 3px; color: var(--primary); }
 .flashcard {
-  min-height: 290px;
+  --flashcard-image-height: clamp(110px, 24vh, 175px);
+  min-height: 232px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
-  padding: 22px 20px 16px;
+  padding: 16px 18px;
   border: 1px solid var(--border);
   border-top: 3px solid var(--primary);
   border-radius: 16px;
@@ -214,7 +208,8 @@ button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   cursor: pointer;
   user-select: none;
 }
-.flashcard-with-image { min-height: 416px; justify-content: flex-start; }
+.flashcard-with-image { min-height: 0; justify-content: flex-start; }
+.flashcard-answer { --flashcard-image-height: clamp(90px, 18vh, 130px); }
 .flashcard:focus-visible { outline: 4px solid var(--focus); outline-offset: 4px; }
 .flashcard-head {
   display: grid;
@@ -233,13 +228,14 @@ button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .flashcard-main {
   margin: 0;
   color: var(--text);
-  font: 700 clamp(36px, 11vw, 50px)/1.04 var(--serif);
-  letter-spacing: -1px;
+  font: 700 clamp(28px, 9.5vw, 42px)/1.1 var(--serif);
+  letter-spacing: -.65px;
   overflow-wrap: anywhere;
 }
+.flashcard-original { margin: 0; color: var(--muted); font-weight: 650; overflow-wrap: anywhere; }
 .flashcard-image-wrapper {
   display: grid;
-  grid-template-rows: 210px auto;
+  grid-template-rows: var(--flashcard-image-height) auto;
   min-width: 0;
   overflow: hidden;
   color: var(--muted);
@@ -247,11 +243,11 @@ button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   line-height: 1.35;
   text-align: left;
 }
-.flashcard-image-region { position: relative; height: 210px; }
+.flashcard-image-region { position: relative; height: var(--flashcard-image-height); }
 .flashcard-image {
   display: block;
   width: 100%;
-  height: 210px;
+  height: var(--flashcard-image-height);
   object-fit: cover;
   border: 0;
   border-radius: 16px;
@@ -301,16 +297,21 @@ button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   line-height: 1.28;
   font-weight: 650;
 }
-.flip-hint { margin-top: -6px; color: var(--muted); font-size: 14px; font-weight: 650; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; justify-content: center; }
 .study-actions {
+  position: sticky;
+  bottom: calc(85px + env(safe-area-inset-bottom));
+  z-index: 5;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  min-height: 62px;
+  margin-top: 8px;
+  padding: 6px 0;
   align-items: stretch;
+  background: var(--page-bg);
 }
+.study-actions .study-reveal { grid-column: 1 / -1; color: #fff; background: var(--primary); }
 .study-actions button {
-  min-height: 58px;
+  min-height: 52px;
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -535,6 +536,7 @@ function sectionClasses(button, isActive) {
 
 function setActiveSection(section) {
   currentSection = section;
+  document.body.classList.toggle("studying", section === "cards");
   navButtons.forEach((button) => {
     const isActive = button.dataset.section === section;
     button.className = sectionClasses(button, isActive);
@@ -625,20 +627,21 @@ function renderStudyCard() {
   }
   const card = currentCard();
   const image = imageBlock(card);
-  const flashcardClass = image ? "flashcard flashcard-with-image" : "flashcard";
+  const flashcardClass = ["flashcard", image && "flashcard-with-image", isFlipped && "flashcard-answer"].filter(Boolean).join(" ");
   const sideLabel = isFlipped ? "Перевод" : "English";
   const mainText = isFlipped ? card.translation_ru : card.term;
   const sentence = isFlipped
     ? [card.definition_en, card.example_sentence].filter(Boolean).map(escapeHtml).join("<br>")
     : escapeHtml(card.example_sentence);
+  const sentenceBlock = sentence
+    ? `<div class="flashcard-sentence"><p class="flashcard-extra" lang="en">${sentence}</p></div>` : "";
   const actions = isFlipped
     ? `<button class="learning" data-study-progress="learning">${iconSvg("learn")} Ещё учу</button>
        <button class="known" data-study-progress="known">${iconSvg("spark")} Знаю</button>`
-    : `<button class="learning" type="button" disabled>${iconSvg("learn")} Ещё учу</button>
-       <button class="known" type="button" disabled>${iconSvg("spark")} Знаю</button>`;
+    : '<button type="button" class="study-reveal" data-show-translation>Показать перевод</button>';
 
   const newCount = scopedCards().filter(card => card.status === "new").length;
-  const newBadge = newCount ? `<span class="badge">${iconSvg("spark")} Новых слов: +${newCount}</span>` : "";
+  const newWords = newCount ? `<span class="study-new-count">Новых слов <strong>${newCount}</strong></span>` : "";
 
   studyEl.innerHTML = `
     ${cardModeSwitch()}
@@ -649,19 +652,18 @@ function renderStudyCard() {
           <div class="progress-fill" style="width:${studyProgressPercent()}%"></div>
         </div>
       </div>
-      ${newBadge}
+      ${newWords}
     </div>
     <article class="${flashcardClass}" data-flashcard data-card-id="${card.id}" role="button" tabindex="0"
-             aria-pressed="${isFlipped}" aria-label="Перевернуть карточку">
+             aria-pressed="${isFlipped}" aria-label="${escapeHtml(`${sideLabel}. ${mainText}. Перевернуть карточку`)}">
       <div class="flashcard-head">
         <p class="flashcard-side">${sideLabel}</p>
       </div>
-      <p class="flashcard-main">${escapeHtml(mainText)}</p>
+      ${isFlipped ? `<p class="flashcard-original" lang="en">${escapeHtml(card.term)}</p>` : ""}
+      <p class="flashcard-main" lang="${isFlipped ? "ru" : "en"}">${escapeHtml(mainText)}</p>
+      ${isFlipped ? sentenceBlock : ""}
       ${image}
-      <div class="flashcard-sentence">
-        <p class="flashcard-extra">${sentence}</p>
-      </div>
-      ${isFlipped ? "" : '<p class="flip-hint">Нажмите, чтобы перевернуть</p>'}
+      ${isFlipped ? "" : sentenceBlock}
     </article>
     <div class="actions study-actions">${actions}</div>
     `;
@@ -937,16 +939,24 @@ studyEl.addEventListener("click", async (event) => {
     return;
   }
 
+  if (event.target.closest("[data-show-translation]")) {
+    flipCard();
+    if (event.detail === 0) studyEl.querySelector("[data-flashcard]")?.focus({ preventScroll: true });
+    return;
+  }
   const progressButton = event.target.closest("button[data-study-progress]");
   if (progressButton) {
     const card = currentCard();
     if (!card) return;
-    progressButton.disabled = true;
+    const buttons = studyEl.querySelectorAll("button[data-study-progress]");
+    if (Array.from(buttons).some(button => button.disabled)) return;
+    buttons.forEach(button => { button.disabled = true; });
     try {
       await updateProgress(card.id, progressButton.dataset.studyProgress);
+      if (event.detail === 0) studyEl.querySelector("[data-show-translation]")?.focus({ preventScroll: true });
     } catch (error) {
       setStatus(`Ошибка: ${error.message}`);
-      progressButton.disabled = false;
+      buttons.forEach(button => { button.disabled = false; });
     }
     return;
   }

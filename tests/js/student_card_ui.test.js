@@ -210,7 +210,7 @@ test('student webapp uses the TutorHelper visual shell without adding new progre
   assert.ok(studentWebappSource.includes('class="bottom-nav"'));
   assert.ok(studentWebappSource.includes('Мои занятия'));
   assert.ok(studentWebappSource.includes('Карточка ${currentIndex + 1} из ${studyCards.length}'));
-  assert.ok(studentWebappSource.includes('Новых слов: +${newCount}'));
+  assert.ok(studentWebappSource.includes('Новых слов <strong>${newCount}</strong>'));
   assert.equal(studentWebappSource.includes('The cat is waiting for your next move'), false);
   assert.equal(studentWebappSource.includes('Котик ждёт твой следующий ход'), false);
   assert.equal(studentWebappSource.includes('data-study-progress="forgot"'), false);

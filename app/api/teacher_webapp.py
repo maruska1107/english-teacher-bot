@@ -162,6 +162,29 @@ textarea { min-height: 86px; resize: vertical; }
 .lesson-help { margin-bottom: 16px; }
 .review-status { margin-top: 12px; color: var(--muted); font-size: 14px; }
 .review-status:empty { display: none; }
+.review-card-heading h2 { margin: 0; }
+.review-card-heading { margin: 0 0 12px; }
+.review-card-list { display: grid; gap: 8px; }
+.review-card { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.review-card summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  min-height: 54px; padding: 10px 14px; list-style: none; cursor: pointer; border-radius: inherit; }
+.review-card summary::-webkit-details-marker { display: none; }
+.review-card summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.review-card summary .icon { width: 18px; color: var(--muted); }
+.review-card[open] summary .icon { transform: rotate(90deg); }
+.review-card-words { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.review-card-words strong { font: 700 20px/1.2 var(--serif); }
+.review-card-words > span { color: var(--muted); font-size: 14px; }
+.review-card-editor { margin: 0 14px; padding: 12px 0 14px; border-top: 1px solid var(--border); }
+.review-card-editor > label:first-child { margin-top: 0; }
+.review-card-editor .actions button { font-size: 13px; }
+.lesson-review-toolbar { position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 4;
+  margin-top: 14px; padding: 8px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 15px; box-shadow: var(--accent-shadow); }
+.lesson-review-toolbar > .actions { display: grid; grid-template-columns: auto minmax(0, 1fr); margin: 0; }
+.lesson-review-toolbar > .actions > :only-child { grid-column: 1 / -1; }
+.lesson-review-toolbar > .actions button { padding: 8px 11px; font-size: 14px; }
+.lesson-review-toolbar .review-status { margin: 5px 4px 0; }
 .recipient-list, .meeting-list { padding: 0; list-style: none; margin: 0; }
 .recipient-list li, .meeting-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px;
   border-bottom: 1px solid var(--border); padding: 9px 0; overflow-wrap: anywhere; }
@@ -449,18 +472,27 @@ function filteredProfilesTemplate() {
 
 function reviewCardTemplate(card) {
   return `
-    <article class="card review-card" data-review-card-id="${card.id}">
-      ${cardImageTemplate(card)}
-      <label for="review-term-${card.id}">Слово / фраза</label>
-      <input id="review-term-${card.id}" name="term" value="${escapeHtml(card.term)}">
-      <label for="review-translation-${card.id}">Перевод</label>
-      <input id="review-translation-${card.id}" name="translation_ru" value="${escapeHtml(card.translation_ru)}">
-      <label for="review-example-${card.id}">Пример</label>
-      <textarea id="review-example-${card.id}" name="example_sentence">${escapeHtml(card.example_sentence || "")}</textarea>
-      <div class="actions">
-        <button type="button" class="danger" data-action="delete-review-card">Удалить</button>
+    <details class="review-card" name="lesson-vocabulary" data-review-card-id="${card.id}">
+      <summary>
+        <span class="review-card-words">
+          <strong lang="en" data-review-card-term>${escapeHtml(card.term)}</strong>
+          <span data-review-card-translation>${escapeHtml(card.translation_ru)}</span>
+        </span>
+        ${icon("chevron")}
+      </summary>
+      <div class="review-card-editor">
+        ${cardImageTemplate(card)}
+        <label for="review-term-${card.id}">Слово / фраза</label>
+        <input id="review-term-${card.id}" name="term" lang="en" value="${escapeHtml(card.term)}">
+        <label for="review-translation-${card.id}">Перевод</label>
+        <input id="review-translation-${card.id}" name="translation_ru" value="${escapeHtml(card.translation_ru)}">
+        <label for="review-example-${card.id}">Пример</label>
+        <textarea id="review-example-${card.id}" name="example_sentence" lang="en">${escapeHtml(card.example_sentence || "")}</textarea>
+        <div class="actions">
+          <button type="button" class="danger" data-action="delete-review-card">Удалить карточку</button>
+        </div>
       </div>
-    </article>`;
+    </details>`;
 }
 
 async function loadProfiles() {
@@ -584,7 +616,7 @@ function cardImageTemplate(card) {
     return '<div class="card-image-area"><div class="image-placeholder">Картинка не выбрана</div></div>';
   }
   return `<div class="card-image-area">
-    <img class="card-thumbnail" data-safe-image src="${escapeHtml(imageUrl)}" alt="">
+    <img class="card-thumbnail" data-safe-image src="${escapeHtml(imageUrl)}" alt="" loading="lazy">
     ${imageAttributionTemplate(card)}
   </div>`;
 }

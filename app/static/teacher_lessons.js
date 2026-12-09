@@ -196,14 +196,15 @@ function renderLesson(record, { preview = false, notice = '' } = {}) {
   if (preview || !canEditLesson(lesson)) {
     const sent = lesson.status === 'sent';
     const showMaterials = preview || sent;
-    const send = preview ? `<div class="actions"><button type="button" class="primary" data-action="confirm-review"
-      ${lesson.recipients.length ? '' : 'disabled'}>
-      Отправить ${lesson.recipients.length === 1 ? 'ученику' : 'группе'}</button></div>` : '';
+    const send = preview ? `<div class="lesson-review-toolbar"><div class="actions">
+      <button type="button" class="primary" data-action="confirm-review" ${lesson.recipients.length ? '' : 'disabled'}>
+        Отправить ${lesson.recipients.length === 1 ? 'ученику' : 'группе'}
+      </button></div>${status}</div>` : '';
     const refresh = showMaterials ? '' : `<div class="actions"><button type="button" class="secondary"
       data-action="refresh-lesson">Обновить статус</button></div>`;
     reviewsEl.innerHTML = `${back}${header}${help}${preview ? '<h2>Так ученик увидит урок</h2>' : ''}
       ${showMaterials ? lessonMaterials(record) : ''}${sent ? publishedEdvibeTemplate(record) : ''}
-      ${sent ? lessonDeliveryTemplate(lesson) : recipientTemplate(lesson)}${send}${refresh}${status}`;
+      ${sent ? lessonDeliveryTemplate(lesson) : recipientTemplate(lesson)}${refresh}${send || status}`;
     return;
   }
   const fields = reviewFields.map(([name, label]) => `<label for="review-${name}">${label}</label>
@@ -215,10 +216,13 @@ function renderLesson(record, { preview = false, notice = '' } = {}) {
       <input id="review-edvibe-url" name="edvibe_url" type="url" inputmode="url" maxlength="2048"
         placeholder="https://…" value="${escapeHtml(record.fields.edvibe_url)}" data-review-field>
     </div>
-    <h2>Слова урока</h2>${cards || '<p class="lead">Новых карточек по этому уроку нет.</p>'}
-    <div class="actions"><button type="button" class="secondary" data-action="save-review">Сохранить</button>
-      <button type="button" class="primary" data-action="preview-review">Посмотреть перед отправкой</button></div>
-    ${status}</article>`;
+    <div class="heading-line review-card-heading"><h2>Слова урока</h2>
+      ${cards ? `<span class="count-pill">${record.cards.size}</span>` : ''}</div>
+    ${cards ? `<div class="review-card-list">${cards}</div>` : '<p class="lead">Новых карточек по этому уроку нет.</p>'}
+    <div class="lesson-review-toolbar"><div class="actions">
+      <button type="button" class="secondary" data-action="save-review">Сохранить</button>
+      <button type="button" class="primary" data-action="preview-review">Посмотреть перед отправкой</button>
+    </div>${status}</div></article>`;
 }
 
 async function openLesson(lessonId, origin = null) {
@@ -308,6 +312,8 @@ reviewsEl.addEventListener('input', event => {
   if (field.matches('[data-review-field]')) record.fields[field.name] = field.value;
   else if (card && record.cards.has(Number(card.dataset.reviewCardId))) {
     record.cards.get(Number(card.dataset.reviewCardId))[field.name] = field.value;
+    if (field.name === 'term') card.querySelector('[data-review-card-term]').textContent = field.value;
+    if (field.name === 'translation_ru') card.querySelector('[data-review-card-translation]').textContent = field.value;
   } else return;
   record.version += 1;
   updateClosingConfirmation();
