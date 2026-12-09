@@ -17,7 +17,7 @@ from subscription_worker import Processor, TranscriptPending, ZoomSource, now, s
 def fixtures():
     engine = create_engine('sqlite+pysqlite:///:memory:')
     Base.metadata.create_all(engine)
-    session = Session(engine)
+    session = Session(engine, expire_on_commit=False)
     user = User(telegram_user_id=1001, role='teacher', is_active=True)
     other = User(telegram_user_id=2002, role='teacher', is_active=True)
     session.add_all([user, other])
