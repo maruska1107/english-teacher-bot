@@ -5,6 +5,7 @@ from pathlib import Path
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
+from app.api.cabinet import CABINET_SWITCH_SCRIPT
 from app.demo_lesson import demo_lesson_data
 from app.telegram.webapp_links import TEACHER_DEMO_PATH
 
@@ -20,7 +21,10 @@ THEME_STYLE = (STATIC_DIR / "webapp_theme.css").read_text(encoding="utf-8")
 STYLE = """
 * { box-sizing: border-box; }
 [hidden], .hidden { display: none !important; }
-html { min-height: 100%; -webkit-text-size-adjust: 100%; }
+html { min-height: 100%; -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
+@supports not (scrollbar-gutter: stable) {
+  html { overflow-y: scroll; }
+}
 body { margin: 0; background: var(--page-bg); color: var(--text);
   font-family: var(--sans); font-size: 16px; line-height: 1.5; }
 button, input, textarea { font: inherit; -webkit-tap-highlight-color: transparent; }
@@ -1266,6 +1270,10 @@ def _page(*, demo: bool = False) -> str:
     caption = "Демо-урок" if demo else "Кабинет преподавателя"
     demo_note = '<p class="demo-note">Демо-урок. Правки сохраняются до перезагрузки страницы.</p>' if demo else ""
     demo_scripts = ""
+    cabinet_switch = "" if demo else (
+        '<button type="button" class="cabinet-switch" data-cabinet-switch="teacher" hidden>В кабинет ученицы</button>'
+    )
+    cabinet_switch_script = "" if demo else f"<script>{CABINET_SWITCH_SCRIPT}</script>"
     if demo:
         data = json.dumps(demo_lesson_data(), ensure_ascii=False).replace("<", "\\u003c")
         demo_scripts = f'<script type="application/json" id="demo-lesson-data">{data}</script><script>{DEMO_SCRIPT}</script>'
@@ -1287,6 +1295,7 @@ def _page(*, demo: bool = False) -> str:
       <div><div class="brand-name">TutorHelper</div><div class="brand-caption">{caption}</div></div>
     </header>
     {demo_note}
+    {cabinet_switch}
     <div id="status" class="status" role="status" aria-live="polite">Загрузка...</div>
     <section id="profiles"></section>
     <section id="profile-detail" class="hidden"></section>
@@ -1301,6 +1310,7 @@ def _page(*, demo: bool = False) -> str:
   <script>{SCRIPT}</script>
   <script>{LESSON_SCRIPT}</script>
   <script>{PROFILE_SCRIPT}</script>
+  {cabinet_switch_script}
 </body>
 </html>"""
 

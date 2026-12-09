@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from fastapi.responses import HTMLResponse
@@ -13,7 +13,9 @@ from app.telegram.webapp_auth import TelegramWebAppAuthError, verify_telegram_we
 from app.telegram.webapp_links import STUDENT_WEBAPP_PATH, TEACHER_WEBAPP_PATH
 
 router = APIRouter()
-THEME_STYLE = (Path(__file__).resolve().parents[1] / "static" / "webapp_theme.css").read_text(encoding="utf-8")
+STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
+THEME_STYLE = (STATIC_DIR / "webapp_theme.css").read_text(encoding="utf-8")
+CABINET_SWITCH_SCRIPT = (STATIC_DIR / "cabinet_switch.js").read_text(encoding="utf-8")
 PAGE = """<!doctype html>
 <html lang="ru">
 <head>
@@ -74,6 +76,7 @@ def cabinet_destination(
     session: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
     x_telegram_init_data: Annotated[str | None, Header()] = None,
+    switch_from: Literal["teacher", "student"] | None = None,
 ) -> dict[str, str]:
     if not x_telegram_init_data:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Telegram WebApp initData is required")
@@ -82,7 +85,13 @@ def cabinet_destination(
     except TelegramWebAppAuthError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
-    if StudentRepository(session).get_by_telegram_user_id(user_id) is not None:
+    is_linked_student = StudentRepository(session).get_by_telegram_user_id(user_id) is not None
+    can_switch = settings.can_switch_cabinets(user_id)
+    if switch_from is not None:
+        if not can_switch or not is_linked_student:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cabinet switching is not available")
+        return {"path": STUDENT_WEBAPP_PATH if switch_from == "teacher" else TEACHER_WEBAPP_PATH}
+    if is_linked_student and not can_switch:
         return {"path": STUDENT_WEBAPP_PATH}
     if user_id in settings.allowed_teacher_ids or (
         settings.zoom_review_access_enabled and UserRepository(session).get_by_telegram_id(user_id) is not None

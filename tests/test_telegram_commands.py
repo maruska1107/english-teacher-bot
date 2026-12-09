@@ -672,6 +672,32 @@ async def test_group_invite_joins_two_accounts_and_is_safe_to_reopen():
     assert all(button[3].endswith("/student/cards") for button in gateway.webapp_buttons)
 
 
+async def test_owner_can_join_another_teachers_group_without_losing_the_teacher_start():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    settings = make_settings(
+        telegram_bot_token="123:test", telegram_admin_id=1002, allowed_telegram_teacher_ids="1001,1002,1003",
+    )
+    service = TelegramCommandService(session, gateway, settings)
+    await service.confirm_group_creation(1001, 1001, "Speaking B1", [])
+    await service.confirm_group_creation(1002, 1002, "Группа владельца", [])
+    other_group = session.query(LearningProfile).filter_by(name="Speaking B1").one()
+    own_group = session.query(LearningProfile).filter_by(name="Группа владельца").one()
+    other_invite = build_group_invite_link(settings, other_group).split("?start=")[1]
+    own_invite = build_group_invite_link(settings, own_group).split("?start=")[1]
+
+    assert not await service.handle_start(1002, 1002, own_invite, display_name="Мария")
+    assert not await service.handle_start(1003, 1003, other_invite, display_name="Другой преподаватель")
+    assert await service.handle_start(1002, 1002, other_invite, display_name="Мария")
+    assert await service.handle_start(1002, 1002, other_invite, display_name="Мария")
+    assert [member.student.telegram_user_id for member in other_group.memberships] == [1002]
+    assert gateway.webapp_buttons[-1][3].endswith("/student/cards")
+
+    assert await service.handle_start(1002, 1002)
+    assert gateway.sent_messages[-2] == (1002, START_NOTICE_TEXT)
+    assert gateway.markups[-1].inline_keyboard[-1][0].web_app.url.endswith("/teacher/cards")
+
+
 async def test_rotated_group_invite_stops_working_and_other_teacher_link_stays_private():
     session = make_session()
     settings = make_settings(telegram_bot_token="123:test")

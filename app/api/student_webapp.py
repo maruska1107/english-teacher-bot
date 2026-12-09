@@ -5,6 +5,8 @@ from pathlib import Path
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
+from app.api.cabinet import CABINET_SWITCH_SCRIPT
+
 router = APIRouter()
 
 STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
@@ -1054,6 +1056,7 @@ def _page() -> str:
       </div>
       <img class="studio-photo" src="{LONDON_STUDIO_SRC}" alt="" width="108" height="83">
     </header>
+    <button type="button" class="cabinet-switch" data-cabinet-switch="student" hidden>В кабинет преподавателя</button>
     <div class="toolbar" aria-label="Разделы ученика">
       <button type="button" data-section="cards" class="mode-button">
         <svg class="ui-icon button-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="3"></rect><path d="M9 9h6"></path><path d="M9 13h6"></path><path d="M12 17l2-2 2 2"></path></svg>
@@ -1095,6 +1098,7 @@ def _page() -> str:
   </nav>
   <script>{CARD_UI_SCRIPT}</script>
   <script>{SCRIPT}</script>
+  <script>{CABINET_SWITCH_SCRIPT}</script>
 </body>
 </html>"""
 

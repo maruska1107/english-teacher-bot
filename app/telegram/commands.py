@@ -108,7 +108,7 @@ class TelegramCommandService:
                 raw_token=start_payload.removeprefix("student_"),
             )
         linked_student = self.students.get_by_telegram_user_id(telegram_user_id)
-        if linked_student is not None:
+        if linked_student is not None and not self.settings.can_switch_cabinets(telegram_user_id):
             await self._send_student_cards_button(chat_id, linked_student.name)
             return True
         if not self._is_allowed_teacher(telegram_user_id) and not self.settings.zoom_review_access_enabled:
@@ -616,7 +616,9 @@ class TelegramCommandService:
             )
             return False
 
-        if self._is_allowed_teacher(telegram_user_id) or profile.teacher.telegram_user_id == telegram_user_id:
+        is_teacher = self._is_allowed_teacher(telegram_user_id)
+        can_join_as_student = self.settings.can_switch_cabinets(telegram_user_id)
+        if profile.teacher.telegram_user_id == telegram_user_id or (is_teacher and not can_join_as_student):
             self.session.rollback()
             await self.gateway.send_message(chat_id, "Эта ссылка для учеников. Отправьте её в чат группы.")
             return False

@@ -122,6 +122,36 @@ def test_cabinet_entry_selects_student_and_teacher_after_validating_telegram_dat
     assert client.get(url, headers={"x-telegram-init-data": signed_init_data(9999)}).status_code == 403
 
 
+def test_cabinet_switch_is_reserved_for_the_linked_owner():
+    session = make_session()
+    owner_student, _, _ = seed_student_cards(session)
+    session.add(Student(
+        teacher_user_id=owner_student.teacher_user_id, name="Другой преподаватель", telegram_user_id=4004,
+    ))
+    session.commit()
+    client = make_client(session)
+    client.app.dependency_overrides[get_settings] = lambda: Settings(
+        app_env="test",
+        telegram_bot_token="test-bot-token",
+        telegram_admin_id=3003,
+        allowed_telegram_teacher_ids="1001,3003,4004",
+    )
+    destination = "/api/cabinet/destination"
+    owner_headers = {"x-telegram-init-data": signed_init_data(3003)}
+    assert client.get(destination, headers=owner_headers).json() == {"path": "/teacher/cards"}
+    for current, target in [("teacher", "/student/cards"), ("student", "/teacher/cards")]:
+        url = f"{destination}?switch_from={current}"
+        assert client.get(url, headers=owner_headers).json() == {"path": target}
+        assert client.get(url, headers={"x-telegram-init-data": signed_init_data(4004)}).status_code == 403
+        assert client.get(url, headers={"x-telegram-init-data": signed_init_data(3003, "wrong-token")}).status_code == 401
+    assert client.get("/api/student/cards", headers=owner_headers).status_code == 200
+    assert client.get("/api/teacher/card-profiles", headers=owner_headers).status_code == 200
+
+    owner_student.telegram_user_id = None
+    session.commit()
+    assert client.get(f"{destination}?switch_from=teacher", headers=owner_headers).status_code == 403
+
+
 def test_student_can_list_only_published_cards_from_own_profiles():
     session = make_session()
     _, visible_card, _ = seed_student_cards(session)

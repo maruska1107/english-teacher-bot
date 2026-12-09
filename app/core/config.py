@@ -100,6 +100,9 @@ class Settings(BaseSettings):
     def silent_user_ids(self) -> list[int]:
         return self._parse_int_list(self.silent_telegram_user_ids)
 
+    def can_switch_cabinets(self, telegram_user_id: int) -> bool:
+        return telegram_user_id == self.telegram_admin_id and telegram_user_id in self.allowed_teacher_ids
+
     def _parse_int_list(self, raw_value: str) -> list[int]:
         if not raw_value.strip():
             return []
