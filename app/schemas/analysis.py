@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class Mistake(BaseModel):
@@ -25,4 +25,17 @@ class LessonAnalysisResult(BaseModel):
     homework: list[str] = Field(default_factory=list)
     teacher_recommendations: list[str] = Field(default_factory=list)
     student_message: str = Field(min_length=1)
+
+    @field_validator("vocabulary_cards")
+    @classmethod
+    def unique_vocabulary_cards(cls, cards: list[VocabularyCardCandidate]) -> list[VocabularyCardCandidate]:
+        unique = {}
+        for card in cards:
+            term = " ".join(card.term.split())
+            translation = " ".join(card.translation_ru.split())
+            if not term or not translation:
+                continue
+            key = (term.casefold(), translation.casefold())
+            unique.setdefault(key, card.model_copy(update={"term": term, "translation_ru": translation}))
+        return list(unique.values())
 

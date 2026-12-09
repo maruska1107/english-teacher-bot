@@ -7,6 +7,7 @@ from app.analysis.service import AnalysisService
 from app.core.config import Settings
 from app.db.base import Base
 from app.models import LearningProfile, LearningProfileMember, Lesson, LessonAnalysis, Student, User, VocabularyCard
+from app.prompts.lesson_analysis import PROMPT_VERSION
 from app.schemas.cards import CardImageCandidate
 
 
@@ -85,7 +86,7 @@ async def test_analysis_service_retries_once_after_invalid_json_and_saves_analys
     assert "Past Simple" in analysis.teacher_report
     assert "Сегодня мы потренировали" in analysis.student_message
     assert analysis.model == "gpt-test-model"
-    assert analysis.prompt_version == "lesson-analysis-v3"
+    assert analysis.prompt_version == PROMPT_VERSION
     assert session.get(Lesson, lesson.id).processing_status == "analyzed"
     assert session.query(LessonAnalysis).filter_by(lesson_id=lesson.id).count() == 1
 
@@ -113,22 +114,30 @@ async def test_analysis_service_creates_draft_vocabulary_cards_for_profile_lesso
     )
     session.add(lesson)
     session.commit()
-    service = AnalysisService(
-        session=session,
-        settings=make_settings(),
-        llm_client=FakeLLMClient([valid_analysis_json()]),
-    )
+    terms = {
+        "journey": "путешествие", "receipt": "чек", "aisle": "проход между рядами",
+        "run out of": "израсходовать запас", "put off": "откладывать", "fare": "стоимость проезда",
+        "overwhelmed": "перегруженный",
+    }
+    payload = json.loads(valid_analysis_json())
+    payload["vocabulary_cards"] = [
+        {"term": term, "translation_ru": translation} for term, translation in terms.items()
+    ] + [{"term": "  RUN   OUT OF  ", "translation_ru": "Израсходовать запас"}]
+    client = FakeLLMClient([json.dumps(payload)])
+    service = AnalysisService(session=session, settings=make_settings(), llm_client=client)
 
     analysis = await service.analyze_lesson(lesson.id)
 
     cards = session.query(VocabularyCard).filter_by(lesson_id=lesson.id).all()
-    assert len(cards) == 1
-    assert cards[0].teacher_user_id == teacher.id
-    assert cards[0].learning_profile_id == profile.id
-    assert cards[0].term == "journey"
-    assert cards[0].translation_ru == "путешествие"
-    assert cards[0].status == "draft"
-    assert analysis.analysis_json["vocabulary_cards"][0]["term"] == "journey"
+    assert len(cards) == len(terms)
+    assert {card.term: card.translation_ru for card in cards} == terms
+    assert {card.teacher_user_id for card in cards} == {teacher.id}
+    assert {card.learning_profile_id for card in cards} == {profile.id}
+    assert {card.status for card in cards} == {"draft"}
+    assert len(analysis.analysis_json["vocabulary_cards"]) == len(terms)
+    assert "explicitly did not know" in client.prompts[0]
+    assert "including items learners already knew" in client.prompts[0]
+    assert "Put the complete set in vocabulary_cards" in client.prompts[0]
 
 
 async def test_analysis_prompt_addresses_group_collectively_without_singular_you():
