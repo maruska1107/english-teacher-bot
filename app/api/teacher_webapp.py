@@ -1,5 +1,6 @@
 # ruff: noqa: E501
 import json
+from html import escape
 from pathlib import Path
 
 from fastapi import APIRouter
@@ -7,6 +8,7 @@ from fastapi.responses import HTMLResponse
 
 from app.api.cabinet import CABINET_SWITCH_SCRIPT
 from app.demo_lesson import demo_lesson_data
+from app.telegram.messages import ZOOM_RECORDING_GUIDE_URL, ZOOM_RECORDING_NOTE, ZOOM_RECORDING_STEPS
 from app.telegram.webapp_links import TEACHER_DEMO_PATH
 
 router = APIRouter()
@@ -162,7 +164,10 @@ textarea { min-height: 86px; resize: vertical; }
 .help-icon { flex-shrink: 0; width: 38px; height: 38px; display: grid; place-items: center;
   background: var(--primary-soft); color: var(--primary-soft-text); border-radius: 12px; }
 .help-item h3 { margin: 0 0 4px; font-size: 15px; }
-.help-item p { color: var(--muted); font-size: 14px; margin: 0; line-height: 1.6; }
+.help-item p, .help-item ol { color: var(--muted); font-size: 14px; margin: 0; line-height: 1.6; }
+.help-item ol { margin: 6px 0 8px; padding-left: 18px; }
+.help-item li + li { margin-top: 5px; }
+.help-item .help-link { margin-top: 10px; }
 .help-link { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 47px; border-radius: 12px;
   padding: 12px; text-decoration: none; background: var(--primary-soft); color: var(--primary-soft-text); font-size: 14px; font-weight: 600; }
 .edvibe-homework-link { width: fit-content; margin: 10px 0 0; }
@@ -317,9 +322,11 @@ function renderHelp() {
   reviewsEl.innerHTML = sectionHeading("Помощь", "Как устроена работа в TutorHelper") + `
     <section class="panel">
       <div class="help-item"><span class="help-icon">${icon("users")}</span><div><h3>Добавьте ученика или группу</h3>
-        <p>Откройте раздел «Ученики», нажмите «Добавить» и отправьте ученику его личную ссылку.</p></div></div>
+        <p>Откройте раздел «Ученики» и нажмите «Добавить». У группы есть общая ссылка для всех учеников.</p></div></div>
       <div class="help-item"><span class="help-icon">${icon("book")}</span><div><h3>Подключите уроки</h3>
-        <p>Откройте настройки ученика, подключите Zoom и сохраните ссылку на его конференцию. Для анализа нужны облачная запись и расшифровка.</p></div></div>
+        <p>В «Настройках» ученика или группы подключите аккаунт ведущего. Вставьте ссылку на встречу и нажмите «Привязать Zoom».</p></div></div>
+      <div class="help-item"><span class="help-icon">${icon("book")}</span>
+        <div>${document.getElementById("zoom-recording-help").innerHTML}</div></div>
       <div class="help-item"><span class="help-icon">${icon("check")}</span><div><h3>Проверьте и отправьте</h3>
         <p>После занятия откройте нужный разбор в разделе «Уроки». Проверьте домашку и слова перед отправкой.</p></div></div>
       <a class="help-link" href="https://t.me/EnglishTutorHelperAIBot" target="_blank" rel="noopener noreferrer">Открыть Telegram-бота</a>
@@ -1274,6 +1281,7 @@ def _page(*, demo: bool = False) -> str:
         '<button type="button" class="cabinet-switch" data-cabinet-switch="teacher" hidden>В кабинет ученицы</button>'
     )
     cabinet_switch_script = "" if demo else f"<script>{CABINET_SWITCH_SCRIPT}</script>"
+    recording_steps = "".join(f"<li>{escape(step)}</li>" for step in ZOOM_RECORDING_STEPS)
     if demo:
         data = json.dumps(demo_lesson_data(), ensure_ascii=False).replace("<", "\\u003c")
         demo_scripts = f'<script type="application/json" id="demo-lesson-data">{data}</script><script>{DEMO_SCRIPT}</script>'
@@ -1306,6 +1314,12 @@ def _page(*, demo: bool = False) -> str:
     <button type="button" data-main-section="reviews"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4M9 2h6v4H9zM8 13l3 3 5-6"/></svg><span>Уроки</span></button>
     <button type="button" data-main-section="help"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.8 9a2.3 2.3 0 0 1 4.4 1c0 1.5-2.2 1.8-2.2 3.3M12 17h.01"/></svg><span>Помощь</span></button>
   </nav>
+  <template id="zoom-recording-help">
+    <h3>Включите облачную запись и расшифровку</h3>
+    <ol>{recording_steps}</ol>
+    <p>{escape(ZOOM_RECORDING_NOTE)}</p>
+    <a class="help-link" href="{ZOOM_RECORDING_GUIDE_URL}" target="_blank" rel="noopener noreferrer">Инструкция Zoom</a>
+  </template>
   {demo_scripts}
   <script>{SCRIPT}</script>
   <script>{LESSON_SCRIPT}</script>
