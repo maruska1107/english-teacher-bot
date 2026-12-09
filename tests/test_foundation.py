@@ -102,7 +102,8 @@ def test_teacher_cards_webapp_page_is_available():
     assert 'data-student-tab="cards"' in response.text
     assert 'data-student-tab="homework"' in response.text
     assert "/api/teacher/homework?profile_id=" in response.text
-    assert "Здесь будут ваши ученики" in response.text
+    assert 'data-profile-type="group">Создать группу' in response.text
+    assert 'data-profile-type="individual">Добавить ученика' in response.text
     assert 'data-action="show-add-form"' in response.text
     assert 'type="button"' in response.text
     assert "event.preventDefault()" in response.text
