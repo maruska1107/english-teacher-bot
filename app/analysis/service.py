@@ -97,7 +97,7 @@ class AnalysisService:
         existing = lesson.analysis
         if existing is None:
             analysis = LessonAnalysis(
-                lesson_id=lesson.id,
+                lesson=lesson,
                 analysis_json=result.model_dump(mode="json"),
                 teacher_report=teacher_report,
                 student_message=draft.summary_text,
