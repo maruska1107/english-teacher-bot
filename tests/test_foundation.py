@@ -148,6 +148,21 @@ def test_teacher_cards_webapp_page_is_available():
     assert head_response.status_code == 200
 
 
+def test_teacher_demo_webapp_is_separate_from_the_authenticated_cabinet():
+    client = TestClient(create_app())
+    demo = client.get("/teacher/demo")
+    assert demo.status_code == 200
+    assert "<body data-lesson-demo>" in demo.text
+    assert 'id="demo-lesson-data"' in demo.text
+    assert "Демо · Speaking B1" in demo.text
+    assert "Написать два вопроса с did" in demo.text
+
+    regular = client.get("/teacher/cards")
+    assert "<body data-lesson-demo>" not in regular.text
+    assert 'id="demo-lesson-data"' not in regular.text
+    assert client.get("/api/teacher/lesson-reviews/1").status_code == 401
+
+
 def test_student_cards_webapp_page_is_available():
     app = create_app()
     client = TestClient(app)

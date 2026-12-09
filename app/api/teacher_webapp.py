@@ -1,14 +1,19 @@
 # ruff: noqa: E501
+import json
 from pathlib import Path
 
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
+
+from app.demo_lesson import demo_lesson_data
+from app.telegram.webapp_links import TEACHER_DEMO_PATH
 
 router = APIRouter()
 
 STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
 LESSON_SCRIPT = (STATIC_DIR / "teacher_lessons.js").read_text(encoding="utf-8")
 PROFILE_SCRIPT = (STATIC_DIR / "teacher_profiles.js").read_text(encoding="utf-8")
+DEMO_SCRIPT = (STATIC_DIR / "teacher_demo.js").read_text(encoding="utf-8")
 
 THEME_STYLE = (STATIC_DIR / "webapp_theme.css").read_text(encoding="utf-8")
 
@@ -185,6 +190,11 @@ textarea { min-height: 86px; resize: vertical; }
 .lesson-review-toolbar > .actions > :only-child { grid-column: 1 / -1; }
 .lesson-review-toolbar > .actions button { padding: 8px 11px; font-size: 14px; }
 .lesson-review-toolbar .review-status { margin: 5px 4px 0; }
+[data-lesson-demo] .bottom-nav { display: none; }
+[data-lesson-demo] .page { padding-bottom: 24px; }
+[data-lesson-demo] .lesson-review-toolbar { bottom: 8px; }
+.demo-note { margin: 0 0 18px; padding: 10px 12px; border-radius: 12px;
+  color: var(--primary-soft-text); background: var(--primary-soft); font-size: 14px; }
 .recipient-list, .meeting-list { padding: 0; list-style: none; margin: 0; }
 .recipient-list li, .meeting-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px;
   border-bottom: 1px solid var(--border); padding: 9px 0; overflow-wrap: anywhere; }
@@ -233,6 +243,7 @@ if (tg) {
   tg.expand();
 }
 const initData = tg?.initData || "";
+const demoMode = document.body.hasAttribute("data-lesson-demo");
 const statusEl = document.getElementById("status");
 const topTabsEl = document.getElementById("top-tabs");
 const profilesEl = document.getElementById("profiles");
@@ -327,6 +338,7 @@ function edvibeHomeworkLink(value) {
 }
 
 async function api(path, options = {}) {
+  if (demoMode) return demoLessonApi(path, options);
   const response = await fetch(path, {
     ...options,
     headers: { ...headers(), ...(options.headers || {}) },
@@ -1249,7 +1261,14 @@ detailEl.addEventListener("click", async (event) => {
 """
 
 
-def _page() -> str:
+def _page(*, demo: bool = False) -> str:
+    demo_attributes = " data-lesson-demo" if demo else ""
+    caption = "Демо-урок" if demo else "Кабинет преподавателя"
+    demo_note = '<p class="demo-note">Демо-урок. Правки сохраняются до перезагрузки страницы.</p>' if demo else ""
+    demo_scripts = ""
+    if demo:
+        data = json.dumps(demo_lesson_data(), ensure_ascii=False).replace("<", "\\u003c")
+        demo_scripts = f'<script type="application/json" id="demo-lesson-data">{data}</script><script>{DEMO_SCRIPT}</script>'
     return f"""<!doctype html>
 <html lang="ru">
 <head>
@@ -1261,12 +1280,13 @@ def _page() -> str:
   <style>{THEME_STYLE}
 {STYLE}</style>
 </head>
-<body>
+<body{demo_attributes}>
   <main class="page">
     <header class="app-header">
       <span class="brand-mark" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Z"/><path d="M12 5v15"/></svg></span>
-      <div><div class="brand-name">TutorHelper</div><div class="brand-caption">Кабинет преподавателя</div></div>
+      <div><div class="brand-name">TutorHelper</div><div class="brand-caption">{caption}</div></div>
     </header>
+    {demo_note}
     <div id="status" class="status" role="status" aria-live="polite">Загрузка...</div>
     <section id="profiles"></section>
     <section id="profile-detail" class="hidden"></section>
@@ -1277,6 +1297,7 @@ def _page() -> str:
     <button type="button" data-main-section="reviews"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4M9 2h6v4H9zM8 13l3 3 5-6"/></svg><span>Уроки</span></button>
     <button type="button" data-main-section="help"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.8 9a2.3 2.3 0 0 1 4.4 1c0 1.5-2.2 1.8-2.2 3.3M12 17h.01"/></svg><span>Помощь</span></button>
   </nav>
+  {demo_scripts}
   <script>{SCRIPT}</script>
   <script>{LESSON_SCRIPT}</script>
   <script>{PROFILE_SCRIPT}</script>
@@ -1292,3 +1313,8 @@ def teacher_cards_webapp_head() -> str:
 @router.get("/teacher/cards", response_class=HTMLResponse)
 def teacher_cards_webapp() -> str:
     return _page()
+
+
+@router.get(TEACHER_DEMO_PATH, response_class=HTMLResponse)
+def teacher_demo_webapp() -> str:
+    return _page(demo=True)

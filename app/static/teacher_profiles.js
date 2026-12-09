@@ -239,7 +239,9 @@ async function saveVocabularyEdit(cardId) {
 }
 
 const requestedLesson = new URLSearchParams(window.location.search).get('lesson');
-if (requestedLesson && /^[1-9]\d*$/.test(requestedLesson) && Number.isSafeInteger(Number(requestedLesson))) {
+if (demoMode) {
+  openLesson(exampleLesson.lesson_id);
+} else if (requestedLesson && /^[1-9]\d*$/.test(requestedLesson) && Number.isSafeInteger(Number(requestedLesson))) {
   openLesson(Number(requestedLesson));
 } else {
   loadProfiles();

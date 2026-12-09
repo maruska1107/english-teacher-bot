@@ -692,6 +692,25 @@ async def test_rotated_group_invite_stops_working_and_other_teacher_link_stays_p
     assert [member.student.telegram_user_id for member in profile.memberships] == [303]
 
 
+async def test_demo_lesson_command_sends_one_example_without_creating_lesson_data():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    service = TelegramCommandService(session=session, gateway=gateway, settings=make_settings())
+
+    await service.handle_demo_lesson(telegram_user_id=1001, chat_id=555)
+
+    [(chat_id, message, button, url)] = gateway.webapp_buttons
+    assert chat_id == 555
+    assert message.startswith("Демо-отчёт по уроку\n")
+    assert "Что повторить\nWhere you went? → Where did you go?" in message
+    assert button == "Проверить урок"
+    assert url == "https://englishtutorai.ru/teacher/demo"
+    assert not gateway.sent_messages
+    assert session.query(User).count() == 0
+    assert session.query(Lesson).count() == 0
+    assert session.query(Student).count() == 0
+
+
 async def test_cards_command_returns_teacher_webapp_button():
     session = make_session()
     gateway = FakeTelegramGateway()

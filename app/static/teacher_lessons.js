@@ -81,7 +81,7 @@ async function loadLessonHistory({ resetFilters = false } = {}) {
   activeLesson = null;
   const request = mainRequestVersion;
   reviewsEl.innerHTML = '<div class="empty">Загружаю уроки…</div>';
-  if (!initData) {
+  if (!initData && !demoMode) {
     reviewsEl.innerHTML = '<div class="error">Откройте кабинет через кнопку в Telegram-боте.</div>';
     return;
   }
@@ -198,7 +198,7 @@ function renderLesson(record, { preview = false, notice = '' } = {}) {
     const showMaterials = preview || sent;
     const send = preview ? `<div class="lesson-review-toolbar"><div class="actions">
       <button type="button" class="primary" data-action="confirm-review" ${lesson.recipients.length ? '' : 'disabled'}>
-        Отправить ${lesson.recipients.length === 1 ? 'ученику' : 'группе'}
+        ${demoMode ? 'Попробовать отправку' : `Отправить ${lesson.recipients.length === 1 ? 'ученику' : 'группе'}`}
       </button></div>${status}</div>` : '';
     const refresh = showMaterials ? '' : `<div class="actions"><button type="button" class="secondary"
       data-action="refresh-lesson">Обновить статус</button></div>`;
@@ -231,7 +231,7 @@ async function openLesson(lessonId, origin = null) {
   lessonOrigin = origin;
   const request = mainRequestVersion;
   reviewsEl.innerHTML = '<div class="empty">Загружаю урок…</div>';
-  if (!initData) {
+  if (!initData && !demoMode) {
     reviewsEl.innerHTML = '<div class="error">Откройте урок через кнопку в Telegram-боте.</div>';
     return;
   }
@@ -340,7 +340,7 @@ async function publishLesson(record) {
   updateClosingConfirmation();
   record.lesson.status = 'sent';
   record.lesson.recipients = result.recipients;
-  const notes = ['Урок опубликован.'];
+  const notes = [demoMode ? 'Демо-урок опубликован.' : 'Урок опубликован.'];
   if (result.unlinked_count) notes.push(`Пока без Telegram: ${result.unlinked_count}. Задание появится после подключения.`);
   if (result.notification_failures) notes.push(`Не удалось отправить уведомления: ${result.notification_failures}.`);
   if (activeMainSection === 'reviews' && activeLesson === record) renderLesson(record, { notice: notes.join(' ') });

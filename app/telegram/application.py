@@ -114,6 +114,11 @@ def build_telegram_application(settings: Settings | None = None) -> Application 
     application.add_handler(CommandHandler("connect_zoom", _command_handler("handle_connect_zoom", settings)))
     application.add_handler(CommandHandler("cards", _command_handler("handle_cards", settings)))
     application.add_handler(
+        CommandHandler(
+            "demo_lesson", _command_handler("handle_demo_lesson", settings), filters=filters.ChatType.PRIVATE,
+        )
+    )
+    application.add_handler(
         CommandHandler("add_student", _text_command_handler("handle_add_student", settings, "student_name"))
     )
     application.add_handler(CommandHandler("add_group", _add_group_handler(settings)))

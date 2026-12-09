@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from telegram import InlineKeyboardMarkup, ReplyKeyboardMarkup
 
 from app.core.config import Settings
+from app.demo_lesson import demo_report_text
 from app.models import LearningProfile, LearningProfileMember, Lesson, LessonAnalysis, Student, User, VocabularyCard
 from app.repositories.learning_profiles import LearningProfileRepository
 from app.repositories.lessons import LessonRepository
@@ -48,7 +49,7 @@ from app.telegram.messages import (
     ZOOM_DISCONNECTED_TEXT,
     ZOOM_MEETING_SUBSCRIBED_TEMPLATE,
 )
-from app.telegram.webapp_links import STUDENT_WEBAPP_URL
+from app.telegram.webapp_links import STUDENT_WEBAPP_URL, TEACHER_DEMO_URL
 from app.zoom.meeting_links import extract_zoom_meeting_id
 from app.zoom.oauth import ZoomOAuthService
 
@@ -339,6 +340,13 @@ class TelegramCommandService:
             + f"\n\n{invitation}"
             + "\n\nСледующий шаг:\n"
             f"добавьте Zoom-ссылку для этой группы:\n/add_zoom_meeting ссылка | {profile.name}",
+        )
+
+    async def handle_demo_lesson(self, telegram_user_id: int, chat_id: int) -> None:
+        if not await self._ensure_allowed_user_or_admin(telegram_user_id, chat_id):
+            return
+        await self.gateway.send_webapp_button(
+            chat_id, demo_report_text(), "Проверить урок", TEACHER_DEMO_URL,
         )
 
     async def handle_cards(self, telegram_user_id: int, chat_id: int) -> None:
