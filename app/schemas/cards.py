@@ -116,6 +116,7 @@ class TeacherProfileStudentInviteRead(BaseModel):
 class TeacherProfileCreateResponse(BaseModel):
     profile: TeacherCardProfileRead
     students: list[TeacherProfileStudentInviteRead]
+    group_invite_link: str | None = None
 
 
 class TeacherProfileMemberRead(BaseModel):
@@ -128,6 +129,11 @@ class TeacherProfileSettingsRead(BaseModel):
     zoom_connected: bool
     zoom_meeting_ids: list[str]
     students: list[TeacherProfileMemberRead]
+    group_invite_link: str | None = None
+
+
+class TeacherGroupInviteRead(BaseModel):
+    invite_link: str
 
 
 class TeacherProfileZoomRequest(BaseModel):

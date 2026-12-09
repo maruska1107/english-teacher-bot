@@ -47,6 +47,14 @@ class LearningProfileRepository:
         self.session.refresh(profile)
         return profile
 
+    def add_member_if_missing(self, profile_id: int, student_id: int) -> None:
+        membership = self.session.scalar(select(LearningProfileMember.id).where(
+            LearningProfileMember.learning_profile_id == profile_id,
+            LearningProfileMember.student_id == student_id,
+        ))
+        if membership is None:
+            self.session.add(LearningProfileMember(learning_profile_id=profile_id, student_id=student_id))
+
     def list_for_teacher(self, teacher_user_id: int) -> list[LearningProfile]:
         return list(
             self.session.scalars(

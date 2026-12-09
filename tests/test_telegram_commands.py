@@ -18,7 +18,7 @@ from app.models import (
 )
 from app.schemas.cards import CardImageCandidate
 from app.telegram.commands import TelegramCommandService
-from app.telegram.invites import hash_invite_token
+from app.telegram.invites import build_group_invite_link, generate_invite_token, hash_invite_token
 from app.telegram.messages import CARD_REVIEW_WEBAPP_TEXT, START_CONNECT_TEXT, START_NOTICE_TEXT
 
 
@@ -640,6 +640,56 @@ async def test_group_creation_confirm_creates_group_from_collected_steps():
     assert "- Мария" in message
     assert "Следующий шаг" in message
     assert "/add_zoom_meeting ссылка | Speaking B1" in message
+
+
+async def test_group_invite_joins_two_accounts_and_is_safe_to_reopen():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    settings = make_settings(telegram_bot_token="123:test")
+    service = TelegramCommandService(session, gateway, settings)
+
+    await service.confirm_group_creation(1001, 1001, "Speaking B1", ["Анна"])
+    profile = session.query(LearningProfile).filter_by(name="Speaking B1").one()
+    link = build_group_invite_link(settings, profile)
+    assert link is not None
+    assert link in gateway.sent_messages[0][1]
+    assert gateway.sent_messages[0][1].count("https://t.me/") == 1
+    payload = link.split("?start=")[1]
+    assert len(payload) <= 64
+
+    assert not await service.handle_start(1001, 1001, payload, display_name="Преподаватель")
+    assert await service.handle_start(303, 303, payload, display_name="Анна")
+    assert await service.handle_start(404, 404, payload, display_name="Мария")
+    assert await service.handle_start(303, 303, payload, display_name="Анна")
+    assert [(member.student.name, member.student.telegram_user_id) for member in profile.memberships] == [
+        ("Анна", None), ("Анна (2)", 303), ("Мария", 404),
+    ]
+    assert [button[0] for button in gateway.webapp_buttons] == [303, 404, 303]
+    assert all(button[3].endswith("/student/cards") for button in gateway.webapp_buttons)
+
+
+async def test_rotated_group_invite_stops_working_and_other_teacher_link_stays_private():
+    session = make_session()
+    settings = make_settings(telegram_bot_token="123:test")
+    service = TelegramCommandService(session, FakeTelegramGateway(), settings)
+    await service.confirm_group_creation(1001, 1001, "Speaking B1", [])
+    profile = session.query(LearningProfile).filter_by(name="Speaking B1").one()
+    old_link = build_group_invite_link(settings, profile)
+    assert old_link is not None
+    profile.group_invite_nonce = generate_invite_token()
+    other_teacher = User(telegram_user_id=1002, role="teacher", is_active=True)
+    session.add(other_teacher)
+    session.flush()
+    session.add(Student(name="Мария", teacher_user_id=other_teacher.id, telegram_user_id=404))
+    session.commit()
+    new_link = build_group_invite_link(settings, profile)
+    assert new_link is not None
+
+    assert not await service.handle_start(303, 303, old_link.split("?start=")[1], display_name="Анна")
+    assert not await service.handle_start(404, 404, new_link.split("?start=")[1], display_name="Мария")
+    assert not profile.memberships
+    assert await service.handle_start(303, 303, new_link.split("?start=")[1], display_name="Анна")
+    assert [member.student.telegram_user_id for member in profile.memberships] == [303]
 
 
 async def test_cards_command_returns_teacher_webapp_button():

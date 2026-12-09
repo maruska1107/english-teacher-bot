@@ -1,10 +1,12 @@
 from typing import Protocol
 
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from telegram import InlineKeyboardMarkup, ReplyKeyboardMarkup
 
 from app.core.config import Settings
-from app.models import LearningProfile, LearningProfileMember, Lesson, LessonAnalysis, Student, VocabularyCard
+from app.models import LearningProfile, LearningProfileMember, Lesson, LessonAnalysis, Student, User, VocabularyCard
 from app.repositories.learning_profiles import LearningProfileRepository
 from app.repositories.lessons import LessonRepository
 from app.repositories.student_homework import StudentHomeworkRepository
@@ -19,7 +21,14 @@ from app.services.openverse_images import (
     lookup_card_image,
     persist_card_image_result,
 )
-from app.telegram.invites import build_student_invite_link, generate_invite_token, hash_invite_token
+from app.telegram.invites import (
+    build_group_invite_link,
+    build_student_invite_link,
+    generate_invite_token,
+    group_invite_profile_id,
+    hash_invite_token,
+    matches_group_invite,
+)
 from app.telegram.keyboards import disconnect_confirmation, main_menu, welcome_actions, zoom_menu
 from app.telegram.messages import (
     ACCESS_DENIED_TEMPLATE,
@@ -38,6 +47,7 @@ from app.telegram.messages import (
     ZOOM_DISCONNECTED_TEXT,
     ZOOM_MEETING_SUBSCRIBED_TEMPLATE,
 )
+from app.telegram.webapp_links import STUDENT_WEBAPP_URL
 from app.zoom.meeting_links import extract_zoom_meeting_id
 from app.zoom.oauth import ZoomOAuthService
 
@@ -80,7 +90,11 @@ class TelegramCommandService:
         self.zoom_meeting_subscriptions = ZoomMeetingSubscriptionRepository(session)
         self.zoom_tokens = ZoomTokenRepository(session)
 
-    async def handle_start(self, telegram_user_id: int, chat_id: int, start_payload: str = "") -> bool:
+    async def handle_start(
+        self, telegram_user_id: int, chat_id: int, start_payload: str = "", *, display_name: str = "",
+    ) -> bool:
+        if start_payload.startswith("group_"):
+            return await self._handle_group_invite_start(telegram_user_id, chat_id, start_payload, display_name)
         if start_payload.startswith("student_"):
             return await self._handle_student_invite_start(
                 telegram_user_id=telegram_user_id,
@@ -303,11 +317,17 @@ class TelegramCommandService:
             profile_name=group_name.strip(),
             member_names=member_names,
         )
-        invite_lines = []
-        member_lines = []
-        for member in sorted(profile.memberships, key=lambda profile_member: profile_member.student.name):
-            member_lines.append(f"- {member.student.name}")
-            invite_lines.append(f"{member.student.name}: {self._refresh_student_invite_link(member.student)}")
+        profile.group_invite_nonce = generate_invite_token()
+        shared_link = build_group_invite_link(self.settings, profile)
+        members = sorted(profile.memberships, key=lambda member: member.student.name)
+        member_lines = [f"- {member.student.name}" for member in members]
+        if shared_link:
+            invitation = f"Общая ссылка для группы:\n{shared_link}"
+        else:
+            invite_lines = [
+                f"{member.student.name}: {self._refresh_student_invite_link(member.student)}" for member in members
+            ]
+            invitation = "Ссылки для учеников:\n" + "\n".join(invite_lines)
         self.session.commit()
         await self.gateway.send_message(
             chat_id,
@@ -315,8 +335,7 @@ class TelegramCommandService:
             f"{profile.name}\n\n"
             "Ученики:\n"
             + "\n".join(member_lines)
-            + "\n\nСсылки для учеников:\n"
-            + "\n".join(invite_lines)
+            + f"\n\n{invitation}"
             + "\n\nСледующий шаг:\n"
             f"добавьте Zoom-ссылку для этой группы:\n/add_zoom_meeting ссылка | {profile.name}",
         )
@@ -370,6 +389,15 @@ class TelegramCommandService:
             student = Student(teacher_user_id=teacher.id, name=profile_name)
             self.session.add(student)
             self.session.flush()
+        linked_student = self.students.get_by_telegram_user_id(telegram_user_id)
+        if student.telegram_user_id not in {None, telegram_user_id} or (
+            linked_student is not None and linked_student.id != student.id
+        ):
+            self.session.rollback()
+            await self.gateway.send_message(
+                chat_id, "Это приглашение не подходит для вашего Telegram. Уточните у преподавателя.",
+            )
+            return False
         student.telegram_user_id = telegram_user_id
         student.invite_status = "used"
         student.invite_token_hash = None
@@ -565,6 +593,60 @@ class TelegramCommandService:
         normalized_profile_name = profile_name.strip()
         return meeting_url.strip(), normalized_profile_name or None
 
+    async def _handle_group_invite_start(
+        self, telegram_user_id: int, chat_id: int, payload: str, display_name: str,
+    ) -> bool:
+        if telegram_user_id != chat_id:
+            return False
+        profile_id = group_invite_profile_id(payload)
+        profile = (
+            self.session.get(LearningProfile, profile_id, with_for_update=True) if profile_id is not None else None
+        )
+        if profile is None or not matches_group_invite(self.settings, profile, payload):
+            self.session.rollback()
+            await self.gateway.send_message(
+                chat_id, "Ссылка на группу устарела. Попросите новую у преподавателя.",
+            )
+            return False
+
+        if self._is_allowed_teacher(telegram_user_id) or profile.teacher.telegram_user_id == telegram_user_id:
+            self.session.rollback()
+            await self.gateway.send_message(chat_id, "Эта ссылка для учеников. Отправьте её в чат группы.")
+            return False
+
+        student = self.students.get_by_telegram_user_id(telegram_user_id)
+        if student is None:
+            # Serialize name allocation among joins for this teacher, even through different groups.
+            teacher_lock = select(User.id).where(User.id == profile.teacher_user_id).with_for_update(key_share=True)
+            self.session.scalar(teacher_lock)
+            student = self.students.get_by_telegram_user_id(telegram_user_id)
+            if student is None:
+                try:
+                    with self.session.begin_nested():
+                        student = self.students.create_linked_student(
+                            profile.teacher_user_id, telegram_user_id, display_name,
+                        )
+                except IntegrityError:
+                    student = self.students.get_by_telegram_user_id(telegram_user_id)
+                    if student is None:
+                        raise
+
+        if student.teacher_user_id != profile.teacher_user_id:
+            self.session.rollback()
+            await self.gateway.send_message(chat_id, "Этот аккаунт уже подключён к другому преподавателю.")
+            return False
+
+        self.learning_profiles.add_member_if_missing(profile.id, student.id)
+        group_name = profile.name
+        self.session.commit()
+        await self.gateway.send_webapp_button(
+            chat_id,
+            f"Вы в группе «{group_name}». Здесь появятся домашние задания и слова после уроков.",
+            "Открыть кабинет",
+            STUDENT_WEBAPP_URL,
+        )
+        return True
+
     async def _handle_student_invite_start(self, telegram_user_id: int, chat_id: int, raw_token: str) -> bool:
         student = self.students.get_by_invite_token_hash(hash_invite_token(raw_token))
         if student is None:
@@ -584,7 +666,7 @@ class TelegramCommandService:
             chat_id,
             STUDENT_CARDS_WEBAPP_TEXT.format(student_name=student_name),
             "Открыть карточки",
-            "https://englishtutorai.ru/student/cards",
+            STUDENT_WEBAPP_URL,
         )
 
     def _is_allowed_teacher(self, telegram_user_id: int) -> bool:

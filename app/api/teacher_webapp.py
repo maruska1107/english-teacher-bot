@@ -114,7 +114,9 @@ textarea { min-height: 86px; resize: vertical; }
 .invite-row .invite-caption { font-size: 12px; color: var(--muted); }
 .invite-row button { font-size: 12px; padding: 9px 11px; }
 .invite-row code { grid-column: 1 / -1; }
-.invite-links code { display: block; overflow-wrap: anywhere; font-size: 13px; margin-top: 6px; color: var(--primary-soft-text); }
+.invite-links code, .group-invite-url { display: block; overflow-wrap: anywhere; font-size: 13px; margin-top: 6px; color: var(--primary-soft-text); }
+.group-invite-settings { margin-bottom: 20px; padding-bottom: 18px; border-bottom: 1px solid var(--border); }
+.group-invite-copy .actions { margin-top: 8px; }
 .tabs { display: flex; gap: 5px; background: var(--surface-tint); border-radius: 12px; padding: 4px; margin: 15px 0; }
 .tabs > button { flex: 1; min-width: 0; min-height: 40px; padding: 8px 7px; background: transparent;
   border: 0; border-radius: 9px; color: var(--muted); font-size: 13px; font-weight: 600; }
@@ -205,6 +207,7 @@ let profileDraft = { individual: "", group: "", members: "" };
 let profileSearch = "";
 let mainRequestVersion = 0;
 let createdProfileInvites = [];
+let createdGroupInvite = "";
 let profileRequestVersion = 0;
 const vocabularyEdits = new Map();
 const imageOptionsState = new Map();
@@ -323,7 +326,29 @@ function profileTemplate(profile) {
     </button>`;
 }
 
+function groupInviteCopyTemplate(link, action) {
+  return `<div class="group-invite-copy">
+    <p class="lead">Отправьте ссылку в общий чат группы.</p>
+    <div class="actions"><button type="button" class="secondary" data-action="${action}">Копировать ссылку</button></div>
+    <code class="group-invite-url" data-group-invite-url hidden>${escapeHtml(link)}</code>
+  </div>`;
+}
+
+async function copyGroupInvite(button, link) {
+  try {
+    await navigator.clipboard.writeText(link);
+    button.textContent = "Скопировано";
+  } catch {
+    const code = button.closest(".group-invite-copy")?.querySelector("[data-group-invite-url]");
+    if (code) code.hidden = false;
+  }
+}
+
 function profileInviteLinksTemplate() {
+  if (createdGroupInvite) {
+    return `<section class="panel"><h2>Приглашение в группу</h2>
+      ${groupInviteCopyTemplate(createdGroupInvite, "copy-created-group-invite")}</section>`;
+  }
   if (!createdProfileInvites.length) return "";
   const rows = createdProfileInvites.map((student, index) => `
     <li class="invite-row"><div><strong>${escapeHtml(student.name)}</strong><span class="invite-caption">Личная ссылка</span></div>
@@ -359,9 +384,9 @@ function profileCreateFormTemplate() {
       <label for="profile-name">${nameLabel}</label>
       <input id="profile-name" name="profile_name" value="${escapeHtml(profileDraft[profileFormType])}" placeholder="${namePlaceholder}">
       <div class="profile-member-fields ${memberFieldsClass}">
-        <label for="profile-members">Ученики в группе</label>
+        <label for="profile-members">Ученики в группе (необязательно)</label>
         <textarea id="profile-members" name="member_names" placeholder="Анна, Мария, Катя" aria-describedby="profile-members-help">${escapeHtml(profileDraft.members)}</textarea>
-        <p id="profile-members-help" class="lead">Перечислите имена через запятую.</p>
+        <p id="profile-members-help" class="lead">Список можно оставить пустым. Ученики появятся после входа по общей ссылке.</p>
       </div>
       <div class="actions">
         <button type="button" class="primary" data-action="create-profile">Создать</button>
@@ -451,10 +476,6 @@ async function createLearningProfile(button) {
     setStatus(isGroup ? "Введите название группы" : "Введите имя ученика");
     return;
   }
-  if (isGroup && !memberNames.length) {
-    setStatus("Добавьте учеников в группу через запятую");
-    return;
-  }
   button.disabled = true;
   try {
     const result = await api("/api/teacher/card-profiles", {
@@ -464,6 +485,7 @@ async function createLearningProfile(button) {
     profiles = [...profiles, result.profile];
     profileSearch = "";
     createdProfileInvites = result.students || [];
+    createdGroupInvite = result.group_invite_link || "";
     profileFormOpen = false;
     renderProfiles();
     setStatus(profileType === "group" ? "Группа создана" : "Ученик создан");
@@ -997,6 +1019,7 @@ profilesEl.addEventListener("click", async (event) => {
         profileFormType = "individual";
         profileDraft = { individual: "", group: "", members: "" };
         createdProfileInvites = [];
+        createdGroupInvite = "";
         renderProfiles();
         profilesEl.querySelector('[name="profile_name"]')?.focus();
       }
@@ -1006,6 +1029,9 @@ profilesEl.addEventListener("click", async (event) => {
       }
       if (actionButton.dataset.action === "create-profile") {
         await createLearningProfile(actionButton);
+      }
+      if (actionButton.dataset.action === "copy-created-group-invite") {
+        await copyGroupInvite(actionButton, createdGroupInvite);
       }
       if (actionButton.dataset.action === "copy-invite") {
         const student = createdProfileInvites[Number(actionButton.dataset.inviteIndex)];

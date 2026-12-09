@@ -295,7 +295,8 @@ test('the profile name label and example follow the chosen profile type', () => 
   assert.match(group, /Название группы/);
   assert.match(group, /placeholder="Например, Speaking B1"/);
   assert.match(group, /value="Speaking B1"/);
-  assert.match(group, /Перечислите имена через запятую/);
+  assert.match(group, /Ученики в группе \(необязательно\)/);
+  assert.match(group, /Ученики появятся после входа по общей ссылке/);
   assert.doesNotMatch(group, /Имя ученика/);
 });
 

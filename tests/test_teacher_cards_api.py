@@ -311,26 +311,45 @@ def test_teacher_can_create_group_profile_from_webapp_with_member_invites():
     assert sorted(member.student.name for member in profile.memberships) == ["Анна", "Мария"]
 
 
-def test_create_profile_rejects_missing_group_members_and_other_teacher():
+def test_create_profile_without_members_and_manage_shared_link():
     session = make_session()
     teacher = User(telegram_user_id=1001, role="teacher", is_active=True)
     other_teacher = User(telegram_user_id=2002, role="teacher", is_active=True)
     session.add_all([teacher, other_teacher])
     session.commit()
-    client = make_client(session)
+    client = make_client(session, settings=make_settings(allowed_telegram_teacher_ids="1001,2002"))
+    headers = {"x-telegram-init-data": signed_init_data(1001)}
 
-    missing_members = client.post(
-        "/api/teacher/card-profiles",
-        headers={"x-telegram-init-data": signed_init_data(1001)},
-        json={"profile_type": "group", "name": "Speaking B1", "member_names": []},
+    created = client.post(
+        "/api/teacher/card-profiles", headers=headers,
+        json={"profile_type": "group", "name": "Speaking B1"},
     )
+    assert created.status_code == 200
+    assert created.json()["students"] == []
+    link = created.json()["group_invite_link"]
+    assert link.startswith("https://t.me/EnglishTutorHelperAIBot?start=group_")
+    profile_id = created.json()["profile"]["id"]
+    settings_url = f"/api/teacher/card-profiles/{profile_id}/settings"
+    rotate_url = f"/api/teacher/card-profiles/{profile_id}/group-invite"
+    assert client.get(settings_url, headers=headers).json()["group_invite_link"] == link
+    denied = {"x-telegram-init-data": signed_init_data(2002)}
+    assert client.get(settings_url, headers=denied).status_code == 404
+    assert client.post(rotate_url, headers=denied).status_code == 404
+
+    renewed = client.post(rotate_url, headers=headers)
+    assert renewed.status_code == 200
+    assert renewed.json()["invite_link"] != link
+    assert client.get(settings_url, headers=headers).json()["group_invite_link"] == renewed.json()["invite_link"]
+
+
+def test_create_profile_rejects_other_teacher():
+    session = make_session()
+    client = make_client(session)
     forbidden = client.post(
         "/api/teacher/card-profiles",
         headers={"x-telegram-init-data": signed_init_data(2002)},
         json={"profile_type": "individual", "name": "Анна"},
     )
-
-    assert missing_members.status_code == 422
     assert forbidden.status_code == 403
 
 

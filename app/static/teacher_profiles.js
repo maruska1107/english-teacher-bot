@@ -28,6 +28,18 @@ async function loadProfileTab() {
   }
 }
 
+function groupInviteSettingsTemplate() {
+  if (selectedProfile.profile_type !== 'group') return '';
+  const link = profileSettings.group_invite_link;
+  return `<section class="group-invite-settings">
+    <h2>Приглашение в группу</h2>
+    ${link ? groupInviteCopyTemplate(link, 'copy-group-invite') : ''}
+    <div class="actions"><button type="button" class="${link ? 'ghost' : 'primary'}" data-action="renew-group-invite">
+      ${link ? 'Обновить ссылку' : 'Создать общую ссылку'}</button></div>
+    <p class="review-status" id="group-invite-status" role="status"></p>
+  </section>`;
+}
+
 function renderProfileSettings() {
   const meetings = profileSettings.zoom_meeting_ids.map(id => `<li><span>Конференция ${escapeHtml(id)}</span>
     <button type="button" class="ghost" data-action="detach-zoom" data-meeting-id="${escapeHtml(id)}">Отвязать</button></li>`);
@@ -41,7 +53,7 @@ function renderProfileSettings() {
       <span class="invite-caption">${student.telegram_connected ? 'Подключён к Telegram' : 'Ещё не подключён'}</span></div>
       ${student.telegram_connected ? '' : action}${url && !student.telegram_connected ? `<code>${escapeHtml(url)}</code>` : ''}</li>`;
   });
-  return `<div class="student-tab-content"><h2>Zoom</h2>
+  return `<div class="student-tab-content">${groupInviteSettingsTemplate()}<h2>Zoom</h2>
     <p class="lead">${profileSettings.zoom_connected ? 'Аккаунт Zoom подключён.' : 'Подключите аккаунт Zoom для разбора записей.'}</p>
     ${profileSettings.zoom_connected ? '' : `<div class="actions">
       <button type="button" class="secondary" data-action="connect-zoom">Подключить Zoom</button>
@@ -85,6 +97,26 @@ detailEl.addEventListener('submit', async event => {
 async function handleProfileSettingsAction(button) {
   const action = button.dataset.action;
   if (action === 'refresh-profile') return loadProfileTab();
+  if (action === 'copy-group-invite') return copyGroupInvite(button, profileSettings.group_invite_link);
+  if (action === 'renew-group-invite') {
+    if (profileSettings.group_invite_link && !confirm('Обновить ссылку? Прежняя ссылка перестанет действовать.')) return;
+    const request = profileRequestVersion;
+    button.disabled = true;
+    try {
+      const result = await api(`${profileApi}/${selectedProfile.id}/group-invite`, { method: 'POST' });
+      if (request !== profileRequestVersion) return;
+      profileSettings.group_invite_link = result.invite_link;
+      renderSelectedProfile();
+      document.getElementById('group-invite-status').textContent = 'Ссылка готова.';
+    } catch (error) {
+      if (request === profileRequestVersion) {
+        document.getElementById('group-invite-status').textContent = error.message;
+      }
+    } finally {
+      button.disabled = false;
+    }
+    return;
+  }
   if (!['connect-zoom', 'detach-zoom', 'renew-profile-invite', 'copy-profile-invite'].includes(action)) return;
   const request = profileRequestVersion;
   const profileId = selectedProfile.id;

@@ -30,6 +30,7 @@ from app.schemas.cards import (
     CardImageSelection,
     TeacherCardProfileListResponse,
     TeacherCardProfileRead,
+    TeacherGroupInviteRead,
     TeacherProfileCreateRequest,
     TeacherProfileCreateResponse,
     TeacherProfileMemberRead,
@@ -50,7 +51,12 @@ from app.services.openverse_images import (
     enrich_card_image,
     get_openverse_image_client,
 )
-from app.telegram.invites import build_student_invite_link, generate_invite_token, hash_invite_token
+from app.telegram.invites import (
+    build_group_invite_link,
+    build_student_invite_link,
+    generate_invite_token,
+    hash_invite_token,
+)
 from app.telegram.webapp_auth import TelegramWebAppAuthError, verify_telegram_webapp_init_data
 from app.zoom.meeting_links import extract_zoom_meeting_id
 from app.zoom.oauth import ZoomOAuthService
@@ -187,13 +193,12 @@ def create_card_profile(
         )
         students = [_student_invite_response(settings, student)] if student.telegram_user_id is None else []
     else:
-        if not payload.member_names:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Group members are required")
         profile = repository.create_group_profile(
             teacher_user_id=teacher.id,
             profile_name=payload.name,
             member_names=payload.member_names,
         )
+        profile.group_invite_nonce = generate_invite_token()
         students = [
             _student_invite_response(settings, membership.student)
             for membership in sorted(profile.memberships, key=lambda profile_member: profile_member.student.name)
@@ -203,10 +208,11 @@ def create_card_profile(
     return TeacherProfileCreateResponse(
         profile=profile_to_response(profile, new_count=0, published_count=0),
         students=students,
+        group_invite_link=build_group_invite_link(settings, profile),
     )
 
 
-def _profile_settings(session: Session, profile: LearningProfile) -> TeacherProfileSettingsRead:
+def _profile_settings(session: Session, profile: LearningProfile, settings: Settings) -> TeacherProfileSettingsRead:
     subscriptions = session.scalars(
         select(ZoomMeetingSubscription.meeting_id).where(
             ZoomMeetingSubscription.user_id == profile.teacher_user_id,
@@ -218,6 +224,7 @@ def _profile_settings(session: Session, profile: LearningProfile) -> TeacherProf
     return TeacherProfileSettingsRead(
         zoom_connected=LessonRepository(session).has_zoom_connection(profile.teacher_user_id),
         zoom_meeting_ids=list(subscriptions),
+        group_invite_link=build_group_invite_link(settings, profile),
         students=[TeacherProfileMemberRead(
             id=member.student.id, name=member.student.name,
             telegram_connected=member.student.telegram_user_id is not None,
@@ -230,8 +237,31 @@ def get_profile_settings(
     profile_id: int,
     session: Annotated[Session, Depends(get_db_session)],
     teacher: Annotated[User, Depends(get_current_teacher)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> TeacherProfileSettingsRead:
-    return _profile_settings(session, get_teacher_profile_or_404(session, teacher, profile_id))
+    return _profile_settings(session, get_teacher_profile_or_404(session, teacher, profile_id), settings)
+
+
+@profiles_router.post("/{profile_id}/group-invite", response_model=TeacherGroupInviteRead)
+def renew_group_invitation(
+    profile_id: int,
+    session: Annotated[Session, Depends(get_db_session)],
+    teacher: Annotated[User, Depends(get_current_teacher)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> TeacherGroupInviteRead:
+    profile = session.scalar(select(LearningProfile).where(
+        LearningProfile.id == profile_id,
+        LearningProfile.teacher_user_id == teacher.id,
+        LearningProfile.profile_type == "group",
+    ).with_for_update())
+    if profile is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Группа не найдена")
+    profile.group_invite_nonce = generate_invite_token()
+    link = build_group_invite_link(settings, profile)
+    if link is None:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Приглашения Telegram недоступны")
+    session.commit()
+    return TeacherGroupInviteRead(invite_link=link)
 
 
 @profiles_router.post("/zoom-connect", response_model=TeacherZoomAuthorizationRead)
@@ -255,6 +285,7 @@ def attach_profile_zoom(
     payload: TeacherProfileZoomRequest,
     session: Annotated[Session, Depends(get_db_session)],
     teacher: Annotated[User, Depends(get_current_teacher)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> TeacherProfileSettingsRead:
     profile = get_teacher_profile_or_404(session, teacher, profile_id)
     meeting_id = extract_zoom_meeting_id(payload.meeting_url)
@@ -273,7 +304,7 @@ def attach_profile_zoom(
         Lesson.processing_status.in_(["pending", "waiting_transcript"]),
     ).values(learning_profile_id=profile.id))
     session.commit()
-    return _profile_settings(session, profile)
+    return _profile_settings(session, profile, settings)
 
 
 @profiles_router.delete("/{profile_id}/zoom/{meeting_id}", response_model=TeacherProfileSettingsRead)
@@ -282,6 +313,7 @@ def detach_profile_zoom(
     meeting_id: str,
     session: Annotated[Session, Depends(get_db_session)],
     teacher: Annotated[User, Depends(get_current_teacher)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> TeacherProfileSettingsRead:
     profile = get_teacher_profile_or_404(session, teacher, profile_id)
     subscription = ZoomMeetingSubscriptionRepository(session).active_for_user_and_meeting(
@@ -291,7 +323,7 @@ def detach_profile_zoom(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Конференция не найдена в этом профиле")
     subscription.is_active = False
     session.commit()
-    return _profile_settings(session, profile)
+    return _profile_settings(session, profile, settings)
 
 
 @profiles_router.post("/{profile_id}/students/{student_id}/invite", response_model=TeacherProfileStudentInviteRead)

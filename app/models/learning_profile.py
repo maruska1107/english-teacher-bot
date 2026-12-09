@@ -14,6 +14,7 @@ class LearningProfile(Base):
     teacher_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     profile_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    group_invite_nonce: Mapped[str | None] = mapped_column(String(64))
     card_publish_mode: Mapped[str] = mapped_column(String(50), default="manual_review", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

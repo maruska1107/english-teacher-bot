@@ -217,6 +217,7 @@ def _start_handler(settings: Settings) -> Callable[[Update, ContextTypes.DEFAULT
                 telegram_user_id=update.effective_user.id,
                 chat_id=update.effective_chat.id,
                 start_payload=" ".join(context.args or []),
+                display_name=getattr(update.effective_user, "full_name", ""),
             )
         if has_cabinet and update.effective_chat.type == "private":
             await _register_cabinet_menu(context.bot, update.effective_chat.id)
