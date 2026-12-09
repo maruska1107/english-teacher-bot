@@ -102,14 +102,13 @@ def get_current_teacher(
     except TelegramWebAppAuthError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
     telegram_user_id = init_data.user.id
-    teacher = UserRepository(session).get_by_telegram_id(telegram_user_id)
-    if teacher is None:
-        if telegram_user_id not in settings.allowed_teacher_ids:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Teacher is not allowed")
-        teacher = UserRepository(session).get_or_create_teacher(telegram_user_id)
-        session.commit()
-    if telegram_user_id not in settings.allowed_teacher_ids and not settings.zoom_review_access_enabled:
+    users = UserRepository(session)
+    teacher = users.get_by_telegram_id(telegram_user_id)
+    if not users.has_teacher_access(telegram_user_id, teacher, settings):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Teacher is not allowed")
+    if teacher is None:
+        teacher = users.get_or_create_teacher(telegram_user_id)
+        session.commit()
     return teacher
 
 

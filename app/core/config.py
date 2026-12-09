@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     telegram_bot_token: SecretStr | None = None
     telegram_bot_username: str = "EnglishTutorHelperAIBot"
     allowed_telegram_teacher_ids: str = ""
+    public_teacher_registration_enabled: bool = False
     silent_telegram_user_ids: str = ""
     telegram_admin_id: int | None = None
 
@@ -102,6 +103,9 @@ class Settings(BaseSettings):
 
     def can_switch_cabinets(self, telegram_user_id: int) -> bool:
         return telegram_user_id == self.telegram_admin_id and telegram_user_id in self.allowed_teacher_ids
+
+    def allows_admin_report_copy(self, teacher_telegram_user_id: int) -> bool:
+        return not self.public_teacher_registration_enabled or teacher_telegram_user_id in self.allowed_teacher_ids
 
     def _parse_int_list(self, raw_value: str) -> list[int]:
         if not raw_value.strip():

@@ -123,7 +123,9 @@ class Processor:
             await AnalysisService(self.session, settings, llm_client=self.llm).analyze_lesson(lesson.id)
         await send_lesson_report(self.notifier, lesson.teacher.telegram_user_id, lesson.analysis)
         admin = self.settings.telegram_admin_id
-        if admin and admin != lesson.teacher.telegram_user_id:
+        if admin and admin != lesson.teacher.telegram_user_id and self.settings.allows_admin_report_copy(
+            lesson.teacher.telegram_user_id,
+        ):
             try:
                 for chunk in split_message(lesson.analysis.teacher_report):
                     await self.notifier.send_message(admin, chunk)

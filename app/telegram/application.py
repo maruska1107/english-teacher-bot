@@ -1,5 +1,6 @@
 import logging
 from collections.abc import Awaitable, Callable
+from functools import partial
 
 from telegram import (
     Bot,
@@ -110,35 +111,39 @@ def build_telegram_application(settings: Settings | None = None) -> Application 
         return None
     token = token_secret.get_secret_value()
     application = Application.builder().token(token).build()
-    application.add_handler(CommandHandler("start", _start_handler(settings)))
-    application.add_handler(CommandHandler("help", _command_handler("handle_help", settings)))
-    application.add_handler(CommandHandler("cancel", _command_handler("handle_menu", settings)))
+    private_chat = filters.ChatType.PRIVATE
+    private_command = partial(CommandHandler, filters=private_chat)
+    application.add_handler(private_command("start", _start_handler(settings)))
+    application.add_handler(private_command("help", _command_handler("handle_help", settings)))
+    application.add_handler(private_command("cancel", _command_handler("handle_menu", settings)))
     application.add_handler(
-        CommandHandler("connect", _text_command_handler("handle_connect_alias", settings, "command_args"))
+        private_command("connect", _text_command_handler("handle_connect_alias", settings, "command_args"))
     )
-    application.add_handler(CommandHandler("connect_zoom", _command_handler("handle_connect_zoom", settings)))
-    application.add_handler(CommandHandler("cards", _command_handler("handle_cards", settings)))
+    application.add_handler(private_command("connect_zoom", _command_handler("handle_connect_zoom", settings)))
+    application.add_handler(private_command("cards", _command_handler("handle_cards", settings)))
     application.add_handler(
-        CommandHandler(
-            "demo_lesson", _command_handler("handle_demo_lesson", settings), filters=filters.ChatType.PRIVATE,
+        private_command(
+            "demo_lesson", _command_handler("handle_demo_lesson", settings),
         )
     )
     application.add_handler(
-        CommandHandler("add_student", _text_command_handler("handle_add_student", settings, "student_name"))
+        private_command("add_student", _text_command_handler("handle_add_student", settings, "student_name"))
     )
-    application.add_handler(CommandHandler("add_group", _add_group_handler(settings)))
+    application.add_handler(private_command("add_group", _add_group_handler(settings)))
     application.add_handler(CallbackQueryHandler(_group_creation_callback_handler(settings), pattern="^group_create_"))
     application.add_handler(
-        CommandHandler("add_zoom_meeting", _text_command_handler("handle_add_zoom_meeting", settings, "meeting_link"))
+        private_command(
+            "add_zoom_meeting", _text_command_handler("handle_add_zoom_meeting", settings),
+        )
     )
-    application.add_handler(CommandHandler("disconnect_zoom", _command_handler("handle_disconnect_zoom", settings)))
-    application.add_handler(CommandHandler("status", _command_handler("handle_status", settings)))
-    application.add_handler(CommandHandler("last_report", _command_handler("handle_last_report", settings)))
-    application.add_handler(CommandHandler("last_error", _command_handler("handle_last_error", settings)))
+    application.add_handler(private_command("disconnect_zoom", _command_handler("handle_disconnect_zoom", settings)))
+    application.add_handler(private_command("status", _command_handler("handle_status", settings)))
+    application.add_handler(private_command("last_report", _command_handler("handle_last_report", settings)))
+    application.add_handler(private_command("last_error", _command_handler("handle_last_error", settings)))
     application.add_handler(CallbackQueryHandler(_callback_handler(settings), pattern=r"^ui:"))
-    application.add_handler(MessageHandler(filters.ChatType.PRIVATE & filters.TEXT & ~filters.COMMAND,
+    application.add_handler(MessageHandler(private_chat & filters.TEXT & ~filters.COMMAND,
                                            _menu_handler(settings)))
-    application.add_handler(CommandHandler("dev_seed_data", _command_handler("handle_dev_seed_data", settings)))
+    application.add_handler(private_command("dev_seed_data", _command_handler("handle_dev_seed_data", settings)))
     application.add_error_handler(_error_handler)
     return application
 
@@ -291,6 +296,8 @@ def _group_creation_callback_handler(
         if query is None or update.effective_user is None or query.message is None:
             return
         await query.answer()
+        if update.effective_chat is None or update.effective_chat.type != "private":
+            return
         chat_id = query.message.chat_id
         state = context.user_data.get("group_creation") or {}
         with SessionLocal() as session:
@@ -336,8 +343,7 @@ def _text_command_handler(
             return
         context.user_data.pop("awaiting_meeting", None)
         saved = await _invoke(update, context, settings, method_name, **{text_parameter_name: meeting_link})
-        if (text_parameter_name == "meeting_link" and not saved
-                and update.effective_user and update.effective_user.id in settings.allowed_teacher_ids):
+        if text_parameter_name == "meeting_link" and saved is False:
             context.user_data["awaiting_meeting"] = True
 
     return handler

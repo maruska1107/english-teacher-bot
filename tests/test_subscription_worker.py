@@ -79,6 +79,17 @@ async def test_subscription_pipeline_saves_result_notifies_owner_once_and_clears
     assert not await tick(session, settings, processor)
 
 
+async def test_public_teachers_report_stays_in_the_teachers_chat():
+    session, lesson, settings = fixtures()
+    settings = settings.model_copy(update={"public_teacher_registration_enabled": True, "telegram_admin_id": 9900})
+    capture = Notifier()
+    processor = Processor(session, settings, source=Source(), llm=LLM(), notifier=capture)
+
+    assert await tick(session, settings, processor)
+    assert lesson.processing_status == "completed"
+    assert [message[0] for message in capture.messages] == [1001]
+
+
 async def test_teacher_report_has_review_button_on_the_same_message_for_a_linked_lesson():
     session, lesson, settings = fixtures()
     lesson.learning_profile = LearningProfile(

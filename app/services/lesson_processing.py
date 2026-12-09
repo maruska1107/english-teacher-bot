@@ -46,7 +46,9 @@ class LessonProcessingService:
             lesson.processing_status = "completed"
             self.session.commit()
             await send_lesson_report(self._notifier(), lesson.teacher.telegram_user_id, analysis)
-            if self.settings.telegram_admin_id is not None:
+            if self.settings.telegram_admin_id is not None and self.settings.allows_admin_report_copy(
+                lesson.teacher.telegram_user_id,
+            ):
                 await self._notifier().send_message(
                     self.settings.telegram_admin_id,
                     f"Скопирован отчёт по уроку teacher_user_id={lesson.teacher_user_id}\n\n{analysis.teacher_report}",

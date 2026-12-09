@@ -225,6 +225,32 @@ def test_teacher_cards_api_rejects_invalid_init_data_and_other_teacher_card():
     assert other_card.status_code == 403
 
 
+def test_public_registration_grants_only_own_teacher_workspace_to_active_registrants():
+    session = make_session()
+    _, _, foreign_card, _ = seed_teacher_profile_and_cards(session)
+    teacher = User(telegram_user_id=2002, role="teacher", is_active=True)
+    inactive = User(telegram_user_id=2003, role="teacher", is_active=False)
+    session.add_all([teacher, inactive])
+    session.flush()
+    session.add(LearningProfile(teacher_user_id=teacher.id, name="Own public group", profile_type="group"))
+    session.commit()
+    client = make_client(session, settings=make_settings(public_teacher_registration_enabled=True))
+
+    headers = {"x-telegram-init-data": signed_init_data(2002)}
+    cabinet = "/api/cabinet/destination"
+    assert client.get(cabinet, headers=headers).json() == {"path": "/teacher/cards"}
+    assert client.get(f"{cabinet}?switch_from=teacher", headers=headers).status_code == 403
+    response = client.get("/api/teacher/card-profiles", headers=headers)
+    assert [profile["name"] for profile in response.json()["profiles"]] == ["Own public group"]
+    assert client.patch(
+        f"/api/teacher/cards/{foreign_card.id}", headers=headers, json={"term": "changed"},
+    ).status_code == 404
+    for user_id in (2003, 9009):
+        other = {"x-telegram-init-data": signed_init_data(user_id)}
+        assert client.get(cabinet, headers=other).status_code == 403
+        assert client.get("/api/teacher/card-profiles", headers=other).status_code == 403
+
+
 def test_zoom_review_mode_allows_existing_reviewer_teacher_to_use_own_teacher_cards_api():
     session = make_session()
     reviewer = User(telegram_user_id=2002, role="teacher", is_active=True)

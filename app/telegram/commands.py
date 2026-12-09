@@ -111,7 +111,16 @@ class TelegramCommandService:
         if linked_student is not None and not self.settings.can_switch_cabinets(telegram_user_id):
             await self._send_student_cards_button(chat_id, linked_student.name)
             return True
-        if not self._is_allowed_teacher(telegram_user_id) and not self.settings.zoom_review_access_enabled:
+        teacher = self.users.get_by_telegram_id(telegram_user_id)
+        can_register = (
+            self.settings.public_teacher_registration_enabled
+            and teacher is None
+            and telegram_user_id == chat_id
+        )
+        if not (
+            can_register or self.settings.zoom_review_access_enabled
+            or self.users.has_teacher_access(telegram_user_id, teacher, self.settings)
+        ):
             await self._send_access_denied(chat_id, telegram_user_id)
             return False
 
@@ -191,9 +200,11 @@ class TelegramCommandService:
             return
         await self.handle_connect_zoom(telegram_user_id=telegram_user_id, chat_id=chat_id)
 
-    async def handle_add_zoom_meeting(self, telegram_user_id: int, chat_id: int, meeting_link: str = "") -> bool:
+    async def handle_add_zoom_meeting(
+        self, telegram_user_id: int, chat_id: int, meeting_link: str = "",
+    ) -> bool | None:
         if not await self._ensure_allowed_teacher(telegram_user_id, chat_id):
-            return False
+            return None
         meeting_url, profile_name = self._parse_meeting_profile_spec(meeting_link)
         meeting_id = extract_zoom_meeting_id(meeting_url)
         if meeting_id is None:
@@ -616,9 +627,11 @@ class TelegramCommandService:
             )
             return False
 
-        is_teacher = self._is_allowed_teacher(telegram_user_id)
+        has_workspace = self._is_allowed_teacher(telegram_user_id) or self._has_public_teacher_workspace(
+            telegram_user_id,
+        )
         can_join_as_student = self.settings.can_switch_cabinets(telegram_user_id)
-        if profile.teacher.telegram_user_id == telegram_user_id or (is_teacher and not can_join_as_student):
+        if profile.teacher.telegram_user_id == telegram_user_id or (has_workspace and not can_join_as_student):
             self.session.rollback()
             await self.gateway.send_message(chat_id, "Эта ссылка для учеников. Отправьте её в чат группы.")
             return False
@@ -664,6 +677,20 @@ class TelegramCommandService:
                 "Ссылка недействительна или устарела. Попросите преподавателя отправить новую ссылку.",
             )
             return False
+        if (
+            self._has_public_teacher_workspace(telegram_user_id)
+            and not self.settings.can_switch_cabinets(telegram_user_id)
+        ):
+            await self.gateway.send_message(chat_id, "Эта ссылка для учеников. Перешлите её ученику.")
+            return False
+        linked_student = self.students.get_by_telegram_user_id(telegram_user_id)
+        if student.telegram_user_id not in {None, telegram_user_id} or (
+            linked_student is not None and linked_student.id != student.id
+        ):
+            await self.gateway.send_message(
+                chat_id, "Это приглашение не подходит для вашего Telegram. Уточните у преподавателя.",
+            )
+            return False
         student.telegram_user_id = telegram_user_id
         student.invite_status = "used"
         self.session.commit()
@@ -681,6 +708,18 @@ class TelegramCommandService:
     def _is_allowed_teacher(self, telegram_user_id: int) -> bool:
         return telegram_user_id in self.settings.allowed_teacher_ids
 
+    def _has_public_teacher_workspace(self, telegram_user_id: int) -> bool:
+        if not self.settings.public_teacher_registration_enabled:
+            return False
+        teacher = self.users.get_by_telegram_id(telegram_user_id)
+        if teacher is None:
+            return False
+        return bool(
+            self.lessons.has_zoom_connection(teacher.id)
+            or self.zoom_meeting_subscriptions.count_active_for_user(teacher.id)
+            or self.learning_profiles.get_first_for_teacher(teacher.id)
+        )
+
     def _default_review_profile(self, teacher_user_id: int) -> LearningProfile:
         profiles = self.learning_profiles.list_for_teacher(teacher_user_id)
         if profiles:
@@ -692,14 +731,27 @@ class TelegramCommandService:
         return profile
 
     async def _send_access_denied(self, chat_id: int, telegram_user_id: int) -> None:
+        if self.settings.public_teacher_registration_enabled:
+            student = self.students.get_by_telegram_user_id(telegram_user_id)
+            if student is not None:
+                await self._send_student_cards_button(chat_id, student.name)
+                return
+            if self.users.get_by_telegram_id(telegram_user_id) is None:
+                await self.gateway.send_message(
+                    chat_id, "Преподавателям — нажмите /start. Ученикам — откройте приглашение преподавателя.",
+                )
+                return
         await self.gateway.send_message(
             chat_id,
             ACCESS_DENIED_TEMPLATE.format(telegram_user_id=telegram_user_id),
         )
 
     async def _ensure_allowed_teacher(self, telegram_user_id: int, chat_id: int) -> bool:
-        if self._is_allowed_teacher(telegram_user_id) or self.settings.zoom_review_access_enabled:
-            if self.users.get_by_telegram_id(telegram_user_id) is None:
+        teacher = self.users.get_by_telegram_id(telegram_user_id)
+        if self.settings.zoom_review_access_enabled or self.users.has_teacher_access(
+            telegram_user_id, teacher, self.settings,
+        ):
+            if teacher is None:
                 self.users.get_or_create_teacher(telegram_user_id)
                 self.session.commit()
             return True
@@ -712,10 +764,8 @@ class TelegramCommandService:
     async def _ensure_allowed_user_or_admin(self, telegram_user_id: int, chat_id: int) -> bool:
         if (
             telegram_user_id == self.settings.telegram_admin_id
-            or self._is_allowed_teacher(telegram_user_id)
-            or (
-                self.settings.zoom_review_access_enabled
-                and self.users.get_by_telegram_id(telegram_user_id) is not None
+            or self.users.has_teacher_access(
+                telegram_user_id, self.users.get_by_telegram_id(telegram_user_id), self.settings,
             )
         ):
             return True

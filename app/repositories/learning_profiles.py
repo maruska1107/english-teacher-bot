@@ -77,6 +77,11 @@ class LearningProfileRepository:
         ).all()
         return [(profile, int(new_count or 0), int(published or 0)) for profile, new_count, published in rows]
 
+    def get_first_for_teacher(self, teacher_user_id: int) -> LearningProfile | None:
+        return self.session.scalar(
+            select(LearningProfile).where(LearningProfile.teacher_user_id == teacher_user_id).limit(1)
+        )
+
     def get_by_teacher_and_name(self, teacher_user_id: int, name: str) -> LearningProfile | None:
         return self.session.scalar(
             select(LearningProfile).where(

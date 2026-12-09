@@ -93,8 +93,7 @@ def cabinet_destination(
         return {"path": STUDENT_WEBAPP_PATH if switch_from == "teacher" else TEACHER_WEBAPP_PATH}
     if is_linked_student and not can_switch:
         return {"path": STUDENT_WEBAPP_PATH}
-    if user_id in settings.allowed_teacher_ids or (
-        settings.zoom_review_access_enabled and UserRepository(session).get_by_telegram_id(user_id) is not None
-    ):
+    users = UserRepository(session)
+    if users.has_teacher_access(user_id, users.get_by_telegram_id(user_id), settings):
         return {"path": TEACHER_WEBAPP_PATH}
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cabinet is not available")

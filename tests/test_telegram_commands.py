@@ -106,6 +106,48 @@ async def test_start_creates_allowed_teacher_and_includes_ai_notice():
     assert gateway.markups[1].inline_keyboard[0][0].callback_data == "ui:connect_zoom"
 
 
+async def test_public_start_creates_teacher_with_access_to_zoom_and_own_reports():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    settings = make_settings(public_teacher_registration_enabled=True)
+    service = TelegramCommandService(session, gateway, settings)
+
+    assert not await service.handle_start(7777, -222)
+    assert session.query(User).count() == 0
+    assert await service.handle_start(7777, 7777)
+    assert await service.handle_start(7777, 7777)
+    assert session.query(User).filter_by(telegram_user_id=7777, role="teacher").count() == 1
+    await service.handle_connect_zoom(7777, 7777)
+    assert gateway.sent_messages[-1][1].startswith("Подключите Zoom по ссылке:")
+    await service.handle_last_report(7777, 7777)
+    assert "нет доступа" not in gateway.sent_messages[-1][1]
+    await service.handle_dev_seed_data(7777, 7777)
+    assert "только администратору" in gateway.sent_messages[-1][1]
+    assert not settings.can_switch_cabinets(7777)
+
+
+async def test_public_start_with_no_teaching_workspace_can_still_join_a_group():
+    session = make_session()
+    gateway = FakeTelegramGateway()
+    settings = make_settings(public_teacher_registration_enabled=True, telegram_bot_token="123:test")
+    service = TelegramCommandService(session, gateway, settings)
+    await service.confirm_group_creation(1001, 1001, "Speaking B1", [])
+    group = session.query(LearningProfile).filter_by(name="Speaking B1").one()
+    payload = build_group_invite_link(settings, group).split("?start=")[1]
+
+    assert await service.handle_start(7777, 7777)
+    assert await service.handle_start(7777, 7777, payload, display_name="Мария")
+    assert await service.handle_start(7777, 7777)
+    assert gateway.webapp_buttons[-1][3].endswith("/student/cards")
+    await service.handle_connect_zoom(7777, 7777)
+    assert gateway.webapp_buttons[-1][3].endswith("/student/cards")
+    assert [member.student.telegram_user_id for member in group.memberships] == [7777]
+
+    assert await service.handle_start(8888, 8888)
+    await service.confirm_group_creation(8888, 8888, "Own group", [])
+    assert not await service.handle_start(8888, 8888, payload, display_name="Преподаватель")
+
+
 async def test_start_with_student_invite_links_student_telegram_account():
     session = make_session()
     gateway = FakeTelegramGateway()

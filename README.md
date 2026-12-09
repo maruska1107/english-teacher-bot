@@ -31,6 +31,7 @@ cp .env.example .env
 
 - `TELEGRAM_BOT_TOKEN`
 - `ALLOWED_TELEGRAM_TEACHER_IDS`
+- `PUBLIC_TEACHER_REGISTRATION_ENABLED`
 - `TELEGRAM_ADMIN_ID`
 - `ZOOM_CLIENT_ID`
 - `ZOOM_CLIENT_SECRET`
@@ -79,7 +80,7 @@ Admin commands:
 - `/last_report`
 - `/last_error`
 
-The bot only creates teacher users for Telegram IDs listed in `ALLOWED_TELEGRAM_TEACHER_IDS`.
+Set `PUBLIC_TEACHER_REGISTRATION_ENABLED=true` to let teachers open their own cabinet with `/start` in a private Telegram chat. Students can still join using invitations from their teacher. With public registration disabled, the bot uses `ALLOWED_TELEGRAM_TEACHER_IDS` to grant regular teacher access. In public mode, Telegram report copies go to the admin only for explicitly allowlisted teachers.
 `TELEGRAM_ADMIN_ID` can access admin status/error commands.
 `/connect_zoom` creates a Zoom OAuth authorization URL with a short-lived state token.
 `/disconnect_zoom` removes the teacher's stored Zoom OAuth tokens.
