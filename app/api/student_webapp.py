@@ -730,8 +730,8 @@ function homeworkCardTemplate(item) {
   const cardClass = item.slot === "current" ? "homework-card" : "homework-card homework-previous";
   const edvibeUrl = safeHttpsUrl(item.edvibe_url);
   const homeworkList = item.homework_items.length
-    ? item.homework_items.map((entry) => `<li>${escapeHtml(entry)}</li>`).join("")
-    : edvibeUrl ? "" : "<li>К этому уроку задания нет.</li>";
+    ? `<ul class="homework-list">${item.homework_items.map(entry => `<li>${escapeHtml(entry)}</li>`).join("")}</ul>`
+    : "";
   const edvibeLink = edvibeUrl
     ? `<div class="actions homework-actions"><a class="edvibe-homework-link" href="${escapeHtml(edvibeUrl)}"
         target="_blank" rel="noopener noreferrer">Открыть задание в Edvibe</a></div>`
@@ -744,24 +744,26 @@ function homeworkCardTemplate(item) {
        </div>`
     : "";
   const summaryBlock = item.summary_text
-    ? `<div class="homework-block"><h3>${iconSvg("spark")} Итоги урока</h3><p>${escapeHtml(item.summary_text)}</p></div>`
+    ? `<div class="homework-block"><h3>${iconSvg("spark")} Тема</h3><p>${escapeHtml(item.summary_text)}</p></div>`
     : "";
   const winsBlock = item.wins_text
     ? `<div class="homework-block"><h3>${iconSvg("spark")} Что получилось</h3><p>${escapeHtml(item.wins_text)}</p></div>`
     : "";
   const focusBlock = item.focus_text
-    ? `<div class="homework-block"><h3>${iconSvg("words")} Фокус</h3><p>${escapeHtml(item.focus_text)}</p></div>`
+    ? `<div class="homework-block"><h3>${iconSvg("words")} Что повторить</h3><p>${escapeHtml(item.focus_text)}</p></div>`
     : "";
   return `
     <article class="${cardClass}">
       <h2>${title}</h2>
       <p class="homework-date">${escapeHtml(item.lesson_date_label)}</p>
-      ${homeworkList ? `<div class="homework-block"><ul class="homework-list">${homeworkList}</ul></div>` : ""}
-      ${edvibeLink}
-      ${cardsButton}
       ${summaryBlock}
       ${winsBlock}
       ${focusBlock}
+      ${homeworkList || edvibeLink ? `<div class="homework-block"><h3>${iconSvg("homework")} Домашка</h3>
+        ${homeworkList}${edvibeLink}</div>` : ""}
+      ${cardsButton}
+      ${summaryBlock || winsBlock || focusBlock || homeworkList || edvibeLink || cardsButton
+        ? "" : '<p class="homework-block">К этому уроку пока нет материалов.</p>'}
     </article>`;
 }
 

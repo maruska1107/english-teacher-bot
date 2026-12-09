@@ -5,11 +5,10 @@ from sqlalchemy.orm import Session
 
 from app.analysis.service import AnalysisService, LLMJsonClient
 from app.core.config import Settings
-from app.models import Lesson, VocabularyCard
+from app.models import Lesson
 from app.repositories.zoom_tokens import ZoomTokenRepository
-from app.telegram.messages import TEACHER_LESSON_READY_TEXT_TEMPLATE, TEACHER_LESSON_READY_WEBAPP_TEXT
+from app.telegram.lesson_reports import send_lesson_report
 from app.telegram.notifier import TelegramBotNotifier, TelegramNotifierProtocol
-from app.telegram.webapp_links import teacher_lesson_url
 from app.zoom.oauth import ZoomOAuthClient, ZoomOAuthClientProtocol
 from app.zoom.transcripts import TranscriptClientProtocol, ZoomTranscriptClient
 
@@ -46,17 +45,7 @@ class LessonProcessingService:
             self._clear_processed_source_data(lesson)
             lesson.processing_status = "completed"
             self.session.commit()
-            draft_card_count = self._draft_card_count(lesson.id)
-            await self._notifier().send_message(
-                lesson.teacher.telegram_user_id,
-                self._teacher_message(analysis.teacher_report, draft_card_count),
-            )
-            await self._notifier().send_webapp_button(
-                lesson.teacher.telegram_user_id,
-                TEACHER_LESSON_READY_WEBAPP_TEXT,
-                "Проверить урок",
-                teacher_lesson_url(lesson.id),
-            )
+            await send_lesson_report(self._notifier(), lesson.teacher.telegram_user_id, analysis)
             if self.settings.telegram_admin_id is not None:
                 await self._notifier().send_message(
                     self.settings.telegram_admin_id,
@@ -117,12 +106,6 @@ class LessonProcessingService:
         if self.notifier is None:
             self.notifier = TelegramBotNotifier(self.settings)
         return self.notifier
-
-    def _draft_card_count(self, lesson_id: int) -> int:
-        return self.session.query(VocabularyCard).filter_by(lesson_id=lesson_id, status="draft").count()
-
-    def _teacher_message(self, teacher_report: str, draft_card_count: int = 0) -> str:
-        return TEACHER_LESSON_READY_TEXT_TEMPLATE.format(card_count=draft_card_count)
 
     def _safe_error_message(self, exc: Exception) -> str:
         return re.sub(r"https?://\S+", "[REDACTED_URL]", str(exc))

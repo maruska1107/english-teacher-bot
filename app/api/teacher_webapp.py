@@ -759,9 +759,9 @@ function homeworkBlockTemplate(item) {
     <article class="card">
       <h3>${title}</h3>
       <p class="readonly-line">${escapeHtml(item.lesson_date_label)}</p>
-      ${item.summary_text ? `<p>${escapeHtml(item.summary_text)}</p>` : ""}
-      ${item.wins_text ? `<p><strong>Что получилось:</strong><br>${escapeHtml(item.wins_text)}</p>` : ""}
-      ${item.focus_text ? `<p><strong>Фокус:</strong><br>${escapeHtml(item.focus_text)}</p>` : ""}
+      ${item.summary_text ? `<p><strong>Тема</strong><br>${escapeHtml(item.summary_text)}</p>` : ""}
+      ${item.wins_text ? `<p class="multiline"><strong>Что получилось</strong><br>${escapeHtml(item.wins_text)}</p>` : ""}
+      ${item.focus_text ? `<p class="multiline"><strong>Что повторить</strong><br>${escapeHtml(item.focus_text)}</p>` : ""}
       <h3>📝 Домашка</h3>
       ${homework}${edvibeLink}
       <span class="badge badge-new">${Number(item.new_cards_count || 0)} новых слов</span>

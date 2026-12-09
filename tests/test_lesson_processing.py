@@ -168,19 +168,19 @@ async def test_process_pending_lesson_downloads_transcript_analyzes_and_notifies
     assert processed_lesson.transcript_download_url is None
     assert processed_lesson.processing_status == "completed"
     assert processed_lesson.analysis is not None
-    assert notifier.messages[0][0] == 1001
-    assert "✨ Урок готов к проверке" in notifier.messages[0][1]
-    assert "Новые карточки: 1" in notifier.messages[0][1]
     assert notifier.webapp_buttons == [
         (
             1001,
-            "Проверьте итоги, домашку и карточки урока перед отправкой.",
+            f"Отчёт по уроку готов\n\n{processed_lesson.analysis.teacher_report}",
             "Проверить урок",
             f"https://englishtutorai.ru/teacher/cards?lesson={processed_lesson.id}",
         )
     ]
-    assert notifier.messages[1][0] == 9001
-    assert "Скопирован отчёт по уроку" in notifier.messages[1][1]
+    assert "Speaking B1\n\nТема\n" in notifier.webapp_buttons[0][1]
+    assert "Домашка\n" in notifier.webapp_buttons[0][1]
+    [(admin_chat, admin_report)] = notifier.messages
+    assert admin_chat == 9001
+    assert "Скопирован отчёт по уроку" in admin_report
 
 
 async def test_process_lesson_refreshes_expired_zoom_access_token_before_downloading_transcript():

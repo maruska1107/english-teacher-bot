@@ -456,7 +456,7 @@ async def test_last_report_returns_latest_teacher_analysis():
     assert gateway.sent_messages == [
         (
             555,
-            "Последний отчёт\n\n" "New report\n\n" "Сообщение для учеников\n" "New student message",
+            "Последний отчёт\n\nNew report",
         )
     ]
 
@@ -493,7 +493,7 @@ async def test_admin_last_report_returns_latest_analysis_across_teachers():
     assert gateway.sent_messages == [
         (
             9001,
-            "Последний отчёт\n\n" "Admin visible report\n\n" "Сообщение для учеников\n" "Admin visible student message",
+            "Последний отчёт\n\nAdmin visible report",
         )
     ]
 

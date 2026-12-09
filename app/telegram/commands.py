@@ -30,6 +30,7 @@ from app.telegram.invites import (
     matches_group_invite,
 )
 from app.telegram.keyboards import disconnect_confirmation, main_menu, welcome_actions, zoom_menu
+from app.telegram.lesson_reports import send_lesson_report
 from app.telegram.messages import (
     ACCESS_DENIED_TEMPLATE,
     ADMIN_ONLY_TEXT,
@@ -548,13 +549,7 @@ class TelegramCommandService:
             await self.gateway.send_message(chat_id, NO_REPORTS_TEXT)
             return
 
-        await self.gateway.send_message(
-            chat_id,
-            "Последний отчёт\n\n"
-            f"{analysis.teacher_report}\n\n"
-            "Сообщение для учеников\n"
-            f"{analysis.student_message}",
-        )
+        await send_lesson_report(self.gateway, chat_id, analysis, title="Последний отчёт")
 
     async def handle_last_error(self, telegram_user_id: int, chat_id: int) -> None:
         if telegram_user_id != self.settings.telegram_admin_id:

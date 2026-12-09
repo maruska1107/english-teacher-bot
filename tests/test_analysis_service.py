@@ -3,11 +3,13 @@ import json
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.analysis.lesson_report import build_lesson_draft, format_lesson_report
 from app.analysis.service import AnalysisService
 from app.core.config import Settings
 from app.db.base import Base
 from app.models import LearningProfile, LearningProfileMember, Lesson, LessonAnalysis, Student, User, VocabularyCard
 from app.prompts.lesson_analysis import PROMPT_VERSION
+from app.schemas.analysis import LessonAnalysisResult
 from app.schemas.cards import CardImageCandidate
 
 
@@ -84,11 +86,46 @@ async def test_analysis_service_retries_once_after_invalid_json_and_saves_analys
     assert len(llm.prompts) == 2
     assert analysis.lesson_id == lesson.id
     assert "Past Simple" in analysis.teacher_report
-    assert "Сегодня мы потренировали" in analysis.student_message
+    assert analysis.student_message == lesson.review_draft["summary_text"]
+    assert lesson.review_draft["summary_text"] == "Ученики практиковали past simple в диалогах о путешествиях."
+    assert "Тема\n" in analysis.teacher_report
+    assert "I go to London yesterday → I went to London yesterday" in analysis.teacher_report
+    assert "Рекомендации преподавателю" not in analysis.teacher_report
     assert analysis.model == "gpt-test-model"
     assert analysis.prompt_version == PROMPT_VERSION
     assert session.get(Lesson, lesson.id).processing_status == "analyzed"
     assert session.query(LessonAnalysis).filter_by(lesson_id=lesson.id).count() == 1
+
+
+def test_short_lesson_report_bounds_the_draft_and_skips_unverified_quotes():
+    transcript = "We was late. They goes by train. Did you went home? He don't drive."
+    mistakes = [
+        {"quote": quote, "correction": correction, "explanation": "Проверьте форму глагола."}
+        for quote, correction in (
+            ("We flyed to London", "We flew to London"),
+            ("We was late.", "We were late."),
+            ("They goes by train.", "They go by train."),
+            ("Did you went home?", "Did you go home?"),
+            ("He don't drive.", "He doesn't drive."),
+        )
+    ]
+    result = LessonAnalysisResult.model_validate({
+        "summary": "Тренировали прошедшее время. Этот комментарий лишний.",
+        "strengths": ["Уточнили время встречи.", "Поддерживали диалог.", "Третье наблюдение."],
+        "mistakes": mistakes,
+        "homework": [],
+    })
+    draft = build_lesson_draft(result, transcript)
+    report = format_lesson_report(draft)
+    assert draft.summary_text == "Тренировали прошедшее время."
+    assert draft.wins_text.splitlines() == ["Уточнили время встречи.", "Поддерживали диалог."]
+    assert draft.focus_text.count(" → ") == 3
+    assert "We flyed" not in report and "He don't" not in report
+    headings = ["Тема", "Что получилось", "Что повторить", "Домашка"]
+    heading_positions = [report.index(heading) for heading in headings]
+    assert heading_positions == sorted(heading_positions)
+    assert report.endswith("Домашка\nНа уроке не прозвучала.")
+    assert draft.homework_items == []
 
 
 async def test_analysis_service_creates_draft_vocabulary_cards_for_profile_lesson():

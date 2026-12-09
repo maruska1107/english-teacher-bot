@@ -17,14 +17,11 @@ class VocabularyCardCandidate(BaseModel):
 
 
 class LessonAnalysisResult(BaseModel):
-    summary: str = Field(min_length=1)
+    summary: str
     strengths: list[str] = Field(default_factory=list)
     mistakes: list[Mistake] = Field(default_factory=list)
-    vocabulary: list[str] = Field(default_factory=list)
     vocabulary_cards: list[VocabularyCardCandidate] = Field(default_factory=list)
     homework: list[str] = Field(default_factory=list)
-    teacher_recommendations: list[str] = Field(default_factory=list)
-    student_message: str = Field(min_length=1)
 
     @field_validator("vocabulary_cards")
     @classmethod

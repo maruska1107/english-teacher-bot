@@ -6,6 +6,7 @@ from openai import AsyncOpenAI
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
+from app.analysis.lesson_report import build_lesson_draft, format_lesson_report
 from app.core.config import Settings
 from app.models import Lesson, LessonAnalysis, VocabularyCard
 from app.prompts.lesson_analysis import LESSON_ANALYSIS_PROMPT_TEMPLATE, PROMPT_VERSION
@@ -87,14 +88,19 @@ class AnalysisService:
         raise ValueError(message)
 
     async def _save_analysis(self, lesson: Lesson, result: LessonAnalysisResult) -> LessonAnalysis:
-        teacher_report = self._build_teacher_report(result)
+        draft = build_lesson_draft(result, lesson.transcript or "")
+        teacher_report = format_lesson_report(draft)
+        if lesson.learning_profile is not None:
+            teacher_report = f"{lesson.learning_profile.name}\n\n{teacher_report}"
+        if lesson.review_draft is None:
+            lesson.review_draft = draft.model_dump()
         existing = lesson.analysis
         if existing is None:
             analysis = LessonAnalysis(
                 lesson_id=lesson.id,
                 analysis_json=result.model_dump(mode="json"),
                 teacher_report=teacher_report,
-                student_message=result.student_message,
+                student_message=draft.summary_text,
                 model=self.settings.openai_model,
                 prompt_version=PROMPT_VERSION,
             )
@@ -103,7 +109,7 @@ class AnalysisService:
             analysis = existing
             analysis.analysis_json = result.model_dump(mode="json")
             analysis.teacher_report = teacher_report
-            analysis.student_message = result.student_message
+            analysis.student_message = draft.summary_text
             analysis.model = self.settings.openai_model
             analysis.prompt_version = PROMPT_VERSION
         new_cards = self._save_draft_vocabulary_cards(lesson, result)
@@ -163,13 +169,13 @@ class AnalysisService:
         profile = lesson.learning_profile
         if profile is not None and profile.profile_type == "group":
             return (
-                "This is a group lesson. In student_message and homework wording, use plural/collective Russian "
+                "This is a group lesson. In report and homework wording, use plural/collective Russian "
                 "address: вы, вам, ваш, ребята, группа. Do not use singular Russian "
-                "ты/тебе/твой/твоя/твоё/твои. Do not create per-student feedback unless the transcript "
-                "explicitly requires it; summarize the lesson for the whole group."
+                "ты/тебе/твой/твоя/твоё/твои. Do not create per-student feedback; "
+                "summarize the lesson for the whole group."
             )
         return (
-            "This is an individual lesson. In student_message and homework wording, you may use singular Russian "
+            "This is an individual lesson. In report and homework wording, you may use singular Russian "
             "ты/тебе/твой when it sounds natural."
         )
 
@@ -177,22 +183,3 @@ class AnalysisService:
         lesson.processing_status = "failed"
         lesson.processing_error = message
         self.session.commit()
-
-    def _build_teacher_report(self, result: LessonAnalysisResult) -> str:
-        mistakes = (
-            "\n".join(f"- {mistake.quote} → {mistake.correction}: {mistake.explanation}" for mistake in result.mistakes)
-            or "- Нет явных ошибок в ответе модели."
-        )
-        return (
-            "Отчёт по уроку\n\n"
-            f"Кратко: {result.summary}\n\n"
-            f"Сильные стороны:\n{self._bullet_list(result.strengths)}\n\n"
-            f"Ошибки и коррекции:\n{mistakes}\n\n"
-            f"Лексика:\n{self._bullet_list(result.vocabulary)}\n\n"
-            f"Домашнее задание:\n{self._bullet_list(result.homework)}\n\n"
-            f"Рекомендации преподавателю:\n{self._bullet_list(result.teacher_recommendations)}"
-        )
-
-    def _bullet_list(self, items: list[str]) -> str:
-        return "\n".join(f"- {item}" for item in items) if items else "- Нет данных"
-

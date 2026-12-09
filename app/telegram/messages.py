@@ -64,7 +64,6 @@ ZOOM_CONNECTED_WEBAPP_TEXT = (
     "а затем привяжите Zoom-ссылку к нужному профилю."
 )
 STUDENT_LESSON_READY_TEXT = "✨ Итоги урока готовы"
-TEACHER_LESSON_READY_TEXT_TEMPLATE = "✨ Урок готов к проверке\n\nНовые карточки: {card_count}"
 TEACHER_LESSON_READY_WEBAPP_TEXT = (
     "Проверьте итоги, домашку и карточки урока перед отправкой."
 )

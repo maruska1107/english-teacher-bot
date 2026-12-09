@@ -332,6 +332,10 @@ def test_group_preview_saves_edits_and_publishes_to_all_members():
     student_headers = {"x-telegram-init-data": signed_init_data(3003)}
     student_homework = client.get("/api/student/homework", headers=student_headers).json()["items"][0]
     assert student_homework["lesson_id"] == lesson.id
+    assert student_homework["summary_text"] == edits["summary_text"]
+    assert student_homework["wins_text"] == edits["wins_text"]
+    assert student_homework["focus_text"] == edits["focus_text"]
+    assert student_homework["homework_items"] == edits["homework_items"]
     assert student_homework["edvibe_url"] == url
     published_cards = client.get("/api/student/cards", headers=student_headers).json()["cards"]
     assert len(published_cards) == 2

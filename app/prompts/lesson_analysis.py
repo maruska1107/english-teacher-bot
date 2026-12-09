@@ -1,4 +1,4 @@
-PROMPT_VERSION = "lesson-analysis-v4"
+PROMPT_VERSION = "lesson-analysis-v5"
 
 LESSON_ANALYSIS_PROMPT_TEMPLATE = """Analyze this English lesson transcript.
 Return strictly valid JSON and nothing else.
@@ -8,6 +8,16 @@ Profile context:
 
 Addressing rules:
 {addressing_rules}
+
+Short lesson report:
+- Use Russian for the topic, observations, explanations, and instructions. Keep English examples in English.
+- In summary, give the topic and what learners practiced in one short sentence. If the topic is unclear, use "".
+- In strengths, give at most two short, specific observations supported by the lesson. Omit generic praise.
+- In mistakes, give at most three useful points to review. Quote only a learner's words that are clearly
+  audible in the transcript. Give the corrected phrase and one short explanation. In a group, keep examples anonymous.
+- In homework, include only tasks the teacher explicitly assigned to complete after class. Keep the assigned
+  details, and leave the list empty if none were assigned. Do not invent a task, link, deadline, or result.
+- Use empty lists for sections without evidence. Do not add a greeting, a closing, or a separate summary for students.
 
 Vocabulary extraction:
 - Review the entire transcript. Create a card for every distinct English word or expression that a learner
@@ -25,17 +35,15 @@ Vocabulary extraction:
   Use null if no clear transcript excerpt can be quoted.
 - Put the complete set in vocabulary_cards, without picking only the top items.
   For a group, collect the group's vocabulary without attributing individual gaps or errors in the cards.
-- Put up to five terms from those cards in vocabulary for the brief teacher report. If no items qualify,
-  return empty arrays for both fields.
+- If no items qualify, return an empty vocabulary_cards array.
 
 The JSON must match this structure:
 {{
-  "summary": "short teacher-facing summary",
-  "strengths": ["student strengths"],
+  "summary": "one short sentence in Russian, or an empty string",
+  "strengths": ["short observation based on the transcript"],
   "mistakes": [
     {{"quote": "original phrase", "correction": "corrected phrase", "explanation": "brief explanation"}}
   ],
-  "vocabulary": ["term from vocabulary_cards for the brief report"],
   "vocabulary_cards": [
     {{
       "term": "word or phrase for a flashcard",
@@ -46,9 +54,7 @@ The JSON must match this structure:
       "level": "CEFR level if obvious, e.g. A2/B1/B2, or null"
     }}
   ],
-  "homework": ["specific homework item"],
-  "teacher_recommendations": ["teacher recommendation"],
-  "student_message": "ready-to-send message to students in Russian"
+  "homework": ["exercise explicitly assigned for after class"]
 }}
 
 Transcript:

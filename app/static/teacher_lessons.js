@@ -8,8 +8,8 @@ const lessonPhases = {
   legacy: { label: 'Статус не подтверждён', help: 'У этого старого урока нет сохранённого статуса отправки. Перед публикацией проверьте, получали ли ученики это задание.' },
 };
 const reviewFields = [
-  ['summary_text', 'Итоги урока'], ['wins_text', 'Что получилось'],
-  ['focus_text', 'Над чем поработать'], ['homework_items', 'Домашнее задание'],
+  ['summary_text', 'Тема'], ['wins_text', 'Что получилось'],
+  ['focus_text', 'Что повторить'], ['homework_items', 'Домашка'],
 ];
 const lessonDrafts = new Map();
 let lessonHistory = [];
