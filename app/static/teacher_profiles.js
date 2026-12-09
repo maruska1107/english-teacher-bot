@@ -50,7 +50,13 @@ function renderGroupOverview() {
         <h3>Zoom</h3><span class="badge ${meetings.length ? 'badge-new' : 'badge-muted'}">
           ${meetings.length ? 'Конференция привязана' : 'Конференция не привязана'}</span>
       </div>
-      ${!zoomConnected ? '<p class="readonly-line">Аккаунт Zoom не подключён.</p>' : ''}
+      ${!zoomConnected ? `<p class="readonly-line">Аккаунт Zoom ещё не подключён.</p>
+        <button type="button" class="ghost section-add" data-action="connect-zoom">Подключить Zoom</button>` : ''}
+      <details class="group-zoom-details">
+        <summary class="secondary">${meetings.length ? 'Добавить встречу' : 'Привязать встречу'}</summary>
+        ${profileZoomFormTemplate('Привязать')}
+      </details>
+      <p class="review-status" id="profile-settings-status" role="status"></p>
     </section>
     <section class="group-overview-section">
       <div class="group-overview-heading">
@@ -77,6 +83,12 @@ function groupInviteSettingsTemplate() {
   </section>`;
 }
 
+function profileZoomFormTemplate(buttonLabel) {
+  return `<form id="profile-zoom-form"><label for="profile-zoom-link">Ссылка на конференцию</label>
+    <input id="profile-zoom-link" name="zoom_link" placeholder="https://zoom.us/j/…" inputmode="url" maxlength="2048" required>
+    <div class="actions"><button type="submit" class="primary">${buttonLabel}</button></div></form>`;
+}
+
 function renderProfileSettings() {
   const meetings = profileSettings.zoom_meeting_ids.map(id => `<li><span>Конференция ${escapeHtml(id)}</span>
     <button type="button" class="ghost" data-action="detach-zoom" data-meeting-id="${escapeHtml(id)}">Отвязать</button></li>`);
@@ -96,9 +108,7 @@ function renderProfileSettings() {
       <button type="button" class="secondary" data-action="connect-zoom">Подключить Zoom</button>
       <button type="button" class="ghost" data-action="refresh-profile">Обновить статус</button></div>`}
     ${meetings.length ? `<ul class="meeting-list">${meetings.join('')}</ul>` : '<p class="lead">Конференции пока не привязаны.</p>'}
-    <form id="profile-zoom-form"><label for="profile-zoom-link">Ссылка на конференцию</label>
-      <input id="profile-zoom-link" name="zoom_link" placeholder="https://zoom.us/j/…" inputmode="url" maxlength="2048" required>
-      <div class="actions"><button type="submit" class="primary">Привязать Zoom</button></div></form>
+    ${profileZoomFormTemplate('Привязать Zoom')}
     <p class="review-status" id="profile-settings-status" role="status"></p>
     <h3>Доступ учеников</h3>${rows.length ? `<ul class="invite-links">${rows.join('')}</ul>` : '<p>Здесь появятся ученики.</p>'}</div>`;
 }
@@ -123,7 +133,7 @@ detailEl.addEventListener('submit', async event => {
     if (request !== profileRequestVersion) return;
     profileSettings = data;
     renderSelectedProfile();
-    profileSettingsNotice('Конференция привязана.');
+    if (selectedStudentTab === 'settings') profileSettingsNotice('Конференция привязана.');
   } catch (error) {
     if (request === profileRequestVersion) profileSettingsNotice(error.message);
   } finally {

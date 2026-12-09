@@ -300,6 +300,48 @@ test('the profile name label and example follow the chosen profile type', () => 
   assert.doesNotMatch(group, /Имя ученика/);
 });
 
+test('creating a group opens its profile while creating an individual shows their invitation', async () => {
+  for (const profileType of ['group', 'individual']) {
+    const context = contextWith(['parseMemberNames', 'createLearningProfile'], `
+      const calls = [];
+      const controls = [{ disabled: false }, { disabled: false }];
+      const fields = { profile_type: "${profileType}", profile_name: "New profile", member_names: "Anna, Maria" };
+      const form = {
+        isConnected: true,
+        querySelector(selector) {
+          return { value: fields[selector.match(/name="([a-z_]+)"/)[1]] };
+        },
+        querySelectorAll() { return controls; },
+      };
+      const button = { closest() { return form; } };
+      const profilesEl = { classList: { contains() { return false; } } };
+      let mainRequestVersion = 0;
+      let profiles = [];
+      let profileSearch = "old";
+      let profileFormOpen = true;
+      let createdProfileInvites = [];
+      function setStatus(message) { calls.push(message); }
+      function renderProfiles() { calls.push("profiles"); }
+      async function openProfile(id) { calls.push(id); }
+      async function api(_, { body }) {
+        const payload = JSON.parse(body);
+        calls.push(payload.profile_type, controls.every(control => control.disabled));
+        return {
+          profile: { id: 8, name: payload.name, profile_type: payload.profile_type },
+          students: [{ name: "Anna", invite_link: "https://t.me/TestBot?start=student_test" }],
+        };
+      }
+    `);
+    await evaluate(context, 'createLearningProfile(button)');
+    const calls = Array.from(evaluate(context, 'calls'));
+    if (profileType === 'group') assert.deepEqual(calls, ['group', true, 8]);
+    else assert.deepEqual(calls, ['individual', true, 'profiles', 'Ученик создан']);
+    assert.equal(evaluate(context, 'createdProfileInvites.length'), profileType === 'group' ? 0 : 1);
+    assert.equal(evaluate(context, 'profiles.length'), 1);
+    assert.equal(evaluate(context, 'profileFormOpen'), false);
+  }
+});
+
 test('group profiles open on overview while individual profiles and lesson links keep their tabs', async () => {
   const context = contextWith(['openProfile'], `
     const profiles = [{id: 1, profile_type: "group"}, {id: 2, profile_type: "individual"}];

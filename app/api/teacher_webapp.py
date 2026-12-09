@@ -93,6 +93,8 @@ p { margin: 0 0 14px; }
 .empty-state h2 { font-size: 20px; margin-bottom: 10px; }
 .empty-state p { max-width: 330px; margin: 0 auto 23px; font-size: 14px; color: var(--muted); line-height: 1.65; }
 .empty-state .primary { display: inline-flex; gap: 8px; align-items: center; min-height: 48px; padding: 12px 20px; }
+.empty-profile-actions { justify-content: center; gap: 8px; }
+.empty-profile-actions > .primary, .empty-profile-actions > .secondary { flex: 0 1 auto; min-height: 44px; padding: 8px 13px; }
 .empty, .error { border-radius: 14px; padding: 20px; background: var(--surface-tint); color: var(--muted); font-size: 14px; }
 .error { background: var(--danger-bg); color: var(--danger-text); }
 .status { padding: 12px 15px; margin: 0 0 18px; border-radius: 12px; font-size: 13px;
@@ -239,6 +241,12 @@ textarea { min-height: 86px; resize: vertical; }
 .group-overview-heading > .badge { text-align: center; font-size: 11px; }
 .group-overview .group-invite-copy .lead { margin: 0; }
 .group-overview .group-invite-copy button { background: var(--primary); color: #fff; }
+.group-zoom-details { margin-top: 10px; }
+.group-zoom-details > summary { display: inline-flex; align-items: center; min-height: 44px; list-style: none;
+  padding: 8px 12px; border-radius: 12px; cursor: pointer; font-size: 14px; font-weight: 600; }
+.group-zoom-details > summary::-webkit-details-marker { display: none; }
+.group-zoom-details > summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.group-zoom-details .actions > .primary { flex-grow: 0; }
 .group-overview .recipient-list { margin-top: 6px; }
 .group-participant-name { min-width: 0; font-weight: 600; }
 @media (max-width: 440px) {
@@ -309,7 +317,6 @@ let profileDraft = { individual: "", group: "", members: "" };
 let profileSearch = "";
 let mainRequestVersion = 0;
 let createdProfileInvites = [];
-let createdGroupInvite = "";
 let profileRequestVersion = 0;
 const vocabularyEdits = new Map();
 const imageOptionsState = new Map();
@@ -442,7 +449,7 @@ function profileTemplate(profile) {
 function groupInviteCopyTemplate(link, action) {
   return `<div class="group-invite-copy">
     <p class="lead">Отправьте ссылку в общий чат группы.</p>
-    <div class="actions"><button type="button" class="secondary" data-action="${action}">Копировать ссылку</button></div>
+    <div class="actions"><button type="button" class="secondary" data-action="${action}">Скопировать приглашение</button></div>
     <code class="group-invite-url" data-group-invite-url hidden>${escapeHtml(link)}</code>
   </div>`;
 }
@@ -458,10 +465,6 @@ async function copyGroupInvite(button, link) {
 }
 
 function profileInviteLinksTemplate() {
-  if (createdGroupInvite) {
-    return `<section class="panel"><h2>Приглашение в группу</h2>
-      ${groupInviteCopyTemplate(createdGroupInvite, "copy-created-group-invite")}</section>`;
-  }
   if (!createdProfileInvites.length) return "";
   const rows = createdProfileInvites.map((student, index) => `
     <li class="invite-row"><div><strong>${escapeHtml(student.name)}</strong><span class="invite-caption">Личная ссылка</span></div>
@@ -519,9 +522,12 @@ function renderProfiles() {
     ? `<div class="search-field">${icon("search")}<input type="search" name="profile_search"
         aria-label="Найти ученика или группу" placeholder="Найти ученика или группу" value="${escapeHtml(profileSearch)}"></div>` : "";
   const list = profiles.length ? `<div class="profile-list" id="profile-list">${filteredProfilesTemplate()}</div>`
-    : profileFormOpen ? "" : emptyState("Здесь будут ваши ученики",
-      "Добавьте первого ученика или группу. Карточки и домашние задания будут собраны в одном месте.",
-      `<button type="button" class="primary" data-action="show-profile-form">${icon("plus")} Добавить ученика</button>`);
+    : profileFormOpen ? "" : emptyState("Начните с ученика или группы",
+      "Пригласите учеников в Telegram и привяжите встречу для разбора урока.",
+      `<div class="actions empty-profile-actions">
+        <button type="button" class="primary" data-action="show-profile-form" data-profile-type="group">Создать группу</button>
+        <button type="button" class="secondary" data-action="show-profile-form" data-profile-type="individual">Добавить ученика</button>
+      </div>`);
   profilesEl.innerHTML = `${heading}${profileCreateFormTemplate()}${profileInviteLinksTemplate()}${search}${list}`;
 }
 
@@ -598,22 +604,31 @@ async function createLearningProfile(button) {
     setStatus(isGroup ? "Введите название группы" : "Введите имя ученика");
     return;
   }
-  button.disabled = true;
+  const request = mainRequestVersion;
+  const controls = form.querySelectorAll("input, textarea, button");
+  const isCurrentForm = () => request === mainRequestVersion && form.isConnected
+    && !profilesEl.classList.contains("hidden");
+  controls.forEach(control => { control.disabled = true; });
   try {
     const result = await api("/api/teacher/card-profiles", {
       method: "POST",
       body: JSON.stringify({ profile_type: profileType, name, member_names: memberNames }),
     });
-    profiles = [...profiles, result.profile];
+    profiles = [...profiles.filter(profile => profile.id !== result.profile.id), result.profile];
+    if (!isCurrentForm()) return;
     profileSearch = "";
-    createdProfileInvites = result.students || [];
-    createdGroupInvite = result.group_invite_link || "";
     profileFormOpen = false;
-    renderProfiles();
-    setStatus(profileType === "group" ? "Группа создана" : "Ученик создан");
+    createdProfileInvites = isGroup ? [] : result.students || [];
+    if (isGroup) {
+      await openProfile(result.profile.id);
+    } else {
+      renderProfiles();
+      setStatus("Ученик создан");
+    }
   } catch (error) {
-    button.disabled = false;
-    setStatus(`Ошибка: ${error.message}`);
+    if (isCurrentForm()) setStatus(`Ошибка: ${error.message}`);
+  } finally {
+    controls.forEach(control => { control.disabled = false; });
   }
 }
 
@@ -1145,10 +1160,9 @@ profilesEl.addEventListener("click", async (event) => {
     try {
       if (actionButton.dataset.action === "show-profile-form") {
         profileFormOpen = true;
-        profileFormType = "individual";
+        profileFormType = actionButton.dataset.profileType === "group" ? "group" : "individual";
         profileDraft = { individual: "", group: "", members: "" };
         createdProfileInvites = [];
-        createdGroupInvite = "";
         renderProfiles();
         profilesEl.querySelector('[name="profile_name"]')?.focus();
       }
@@ -1158,9 +1172,6 @@ profilesEl.addEventListener("click", async (event) => {
       }
       if (actionButton.dataset.action === "create-profile") {
         await createLearningProfile(actionButton);
-      }
-      if (actionButton.dataset.action === "copy-created-group-invite") {
-        await copyGroupInvite(actionButton, createdGroupInvite);
       }
       if (actionButton.dataset.action === "copy-invite") {
         const student = createdProfileInvites[Number(actionButton.dataset.inviteIndex)];
