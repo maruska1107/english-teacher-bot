@@ -246,9 +246,94 @@ def test_teacher_confirm_notifies_connected_students_with_homework_and_cards_lin
             student.telegram_user_id,
             "✨ Итоги урока готовы\n\n📝 Домашка добавлена\n🧠 Новые карточки: 2",
             "Открыть ДЗ и карточки",
-            "https://englishtutorai.ru/student/cards",
+            f"https://englishtutorai.ru/student/cards?lesson={lesson.id}",
         )
     ]
+
+
+def test_group_preview_saves_edits_and_publishes_to_all_members():
+    session = make_session()
+    teacher, _, profile, lesson = seed_review_lesson(session)
+    profile.name = "Speaking B1"
+    profile.profile_type = "group"
+    second_student = Student(teacher_user_id=teacher.id, name="Катя")
+    session.add(second_student)
+    session.flush()
+    session.add(LearningProfileMember(learning_profile_id=profile.id, student_id=second_student.id))
+    session.commit()
+    client = make_client(session)
+    headers = {"x-telegram-init-data": signed_init_data(1001)}
+    base = f"/api/teacher/lesson-reviews/{lesson.id}"
+    detail = client.get(base, headers=headers).json()
+    assert detail["profile_name"] == "Speaking B1"
+    assert detail["recipients"] == [
+        {"name": "Аня", "telegram_connected": True}, {"name": "Катя", "telegram_connected": False},
+    ]
+    edits = {"summary_text": "Говорили о поездках", "wins_text": "Хорошие вопросы", "focus_text": "Past Simple",
+             "homework_items": ["Новые задания"], "cards": [{"id": detail["cards"][0]["id"], "term": "trip"}]}
+    updated = client.patch(f"{base}/draft", headers=headers, json=edits)
+    assert updated.status_code == 200
+    assert client.get(base, headers=headers).json()["cards"][0]["term"] == "trip"
+    published = client.post(f"{base}/confirm", headers=headers)
+    assert published.status_code == 200
+    assert published.json()["unlinked_count"] == 1
+    assert published.json()["homework_items"] == ["Новые задания"]
+    assert {tuple(row.homework_items) for row in session.query(StudentHomework).all()} == {("Новые задания",)}
+    assert [row.lesson_id for row in session.query(StudentHomework).all()] == [lesson.id, lesson.id]
+    student_headers = {"x-telegram-init-data": signed_init_data(3003)}
+    assert client.get("/api/student/homework", headers=student_headers).json()["items"][0]["lesson_id"] == lesson.id
+    published_cards = client.get("/api/student/cards", headers=student_headers).json()["cards"]
+    assert len(published_cards) == 2
+    assert {card["lesson_id"] for card in published_cards} == {lesson.id}
+
+
+def test_published_lesson_stays_out_of_queue_after_its_homework_rotates_out():
+    session = make_session()
+    teacher, _, profile, first = seed_review_lesson(session)
+    client = make_client(session)
+    headers = {"x-telegram-init-data": signed_init_data(1001)}
+    lessons = [first]
+    for number in (2, 3):
+        lesson = Lesson(teacher_user_id=teacher.id, learning_profile_id=profile.id, meeting_id=str(number),
+                        meeting_uuid=f"lesson-{number}", processing_status="completed")
+        lesson.analysis = LessonAnalysis(analysis_json={"homework": [f"Задание {number}"]}, teacher_report="Отчёт",
+                                        student_message="Итоги", model="test", prompt_version="test")
+        session.add(lesson)
+        lessons.append(lesson)
+    session.commit()
+    for lesson in lessons:
+        assert client.post(f"/api/teacher/lesson-reviews/{lesson.id}/confirm", headers=headers).status_code == 200
+    assert session.query(StudentHomework).filter_by(lesson_id=first.id).count() == 0
+    assert client.get("/api/teacher/lesson-reviews", headers=headers).json()["reviews"] == []
+    history = client.get(
+        f"/api/teacher/lesson-reviews/history?profile_id={profile.id}", headers=headers,
+    ).json()["lessons"]
+    assert {row["status"] for row in history} == {"sent"}
+    assert client.post(f"/api/teacher/lesson-reviews/{first.id}/confirm", headers=headers).status_code == 409
+
+
+def test_profile_settings_bind_zoom_and_reissue_unlinked_student_invitation():
+    session = make_session()
+    teacher, student, profile, _ = seed_review_lesson(session)
+    student.telegram_user_id = None
+    session.commit()
+    client = make_client(session)
+    headers = {"x-telegram-init-data": signed_init_data(teacher.telegram_user_id)}
+    base = f"/api/teacher/card-profiles/{profile.id}"
+    attached = client.put(f"{base}/zoom", headers=headers, json={"meeting_url": "https://us06web.zoom.us/j/123456789"})
+    assert attached.status_code == 200
+    assert attached.json()["zoom_meeting_ids"] == ["123456789"]
+    assert not attached.json()["students"][0]["telegram_connected"]
+    invite_path = f"{base}/students/{student.id}/invite"
+    first = client.post(invite_path, headers=headers)
+    second = client.post(invite_path, headers=headers)
+    assert first.status_code == second.status_code == 200
+    assert first.json()["invite_link"] != second.json()["invite_link"]
+    other_headers = {"x-telegram-init-data": signed_init_data(2002)}
+    assert client.get(f"{base}/settings", headers=other_headers).status_code == 404
+    assert client.post(invite_path, headers=other_headers).status_code == 404
+    detached = client.delete(f"{base}/zoom/123456789", headers=headers)
+    assert detached.json()["zoom_meeting_ids"] == []
 
 
 def test_teacher_can_edit_and_delete_review_draft_cards_before_confirm():

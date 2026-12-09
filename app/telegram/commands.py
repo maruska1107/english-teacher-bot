@@ -1,6 +1,4 @@
-import re
 from typing import Protocol
-from urllib.parse import parse_qs, urlparse
 
 from sqlalchemy.orm import Session
 from telegram import InlineKeyboardMarkup, ReplyKeyboardMarkup
@@ -40,6 +38,7 @@ from app.telegram.messages import (
     ZOOM_DISCONNECTED_TEXT,
     ZOOM_MEETING_SUBSCRIBED_TEMPLATE,
 )
+from app.zoom.meeting_links import extract_zoom_meeting_id
 from app.zoom.oauth import ZoomOAuthService
 
 
@@ -54,31 +53,6 @@ class TelegramGateway(Protocol):
     async def send_webapp_button(self, chat_id: int, text: str, button_text: str, webapp_url: str) -> None: ...
 
     async def send_inline_buttons(self, chat_id: int, text: str, buttons: list[tuple[str, str]]) -> None: ...
-
-
-def extract_zoom_meeting_id(meeting_link: str) -> str | None:
-    value = meeting_link.strip()
-    if not value:
-        return None
-
-    parsed = urlparse(value)
-    if parsed.scheme not in {"http", "https", "zoommtg"}:
-        return None
-    host = parsed.netloc.lower()
-    if "zoom.us" not in host:
-        return None
-
-    query = parse_qs(parsed.query)
-    for key in ("confno", "meeting_id"):
-        if key in query:
-            digits = re.sub(r"\D", "", query[key][0])
-            return digits if len(digits) >= 6 else None
-
-    match = re.search(r"/(?:j|s|wc/join)/(\d{6,})", parsed.path)
-    if match:
-        return match.group(1)
-
-    return None
 
 
 class TelegramCommandService:
@@ -224,6 +198,10 @@ class TelegramCommandService:
             profile = self._default_review_profile(user.id)
             learning_profile_id = profile.id
             profile_name = profile.name
+        else:
+            existing = self.zoom_meeting_subscriptions.active_for_user_and_meeting(user.id, meeting_id)
+            if existing is not None:
+                learning_profile_id = existing.learning_profile_id
         self.zoom_meeting_subscriptions.upsert_for_user(
             user_id=user.id,
             meeting_id=meeting_id,

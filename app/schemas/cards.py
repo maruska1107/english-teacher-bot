@@ -118,6 +118,26 @@ class TeacherProfileCreateResponse(BaseModel):
     students: list[TeacherProfileStudentInviteRead]
 
 
+class TeacherProfileMemberRead(BaseModel):
+    id: int
+    name: str
+    telegram_connected: bool
+
+
+class TeacherProfileSettingsRead(BaseModel):
+    zoom_connected: bool
+    zoom_meeting_ids: list[str]
+    students: list[TeacherProfileMemberRead]
+
+
+class TeacherProfileZoomRequest(BaseModel):
+    meeting_url: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)]
+
+
+class TeacherZoomAuthorizationRead(BaseModel):
+    authorization_url: str
+
+
 class VocabularyCardCreate(BaseModel):
     learning_profile_id: int
     term: str = Field(min_length=1)

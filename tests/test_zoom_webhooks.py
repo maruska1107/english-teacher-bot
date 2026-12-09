@@ -316,7 +316,7 @@ def test_recording_completed_ignores_unsubscribed_meeting():
     assert session.query(Lesson).count() == 0
 
 
-def test_recording_completed_ignores_subscribed_meeting_without_transcript_file():
+def test_recording_waits_for_transcript_then_updates_the_same_lesson():
     session = make_session()
     teacher = User(telegram_user_id=1001, role="teacher", is_active=True)
     session.add(teacher)
@@ -350,6 +350,7 @@ def test_recording_completed_ignores_subscribed_meeting_without_transcript_file(
                 "id": "987654324",
                 "uuid": "meeting-uuid-4",
                 "host_id": "zoom-user-1",
+                "start_time": "2026-07-26T14:00:00Z",
                 "recording_files": [
                     {
                         "id": "file-4",
@@ -368,8 +369,19 @@ def test_recording_completed_ignores_subscribed_meeting_without_transcript_file(
     )
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ignored_no_transcript"}
-    assert session.query(Lesson).count() == 0
+    assert response.json() == {"status": "waiting_transcript"}
+    lesson = session.query(Lesson).one()
+    assert lesson.processing_status == "waiting_transcript"
+    assert lesson.started_at.isoformat().startswith("2026-07-26T14:00:00")
+    payload["event"] = "recording.transcript_completed"
+    payload["event_ts"] += 1
+    payload["payload"]["object"]["recording_files"].append({
+        "file_type": "TRANSCRIPT", "download_url": "https://zoom.example/lesson.vtt",
+    })
+    response = client.post("/api/zoom/webhook", json=payload, headers=signed_headers(payload))
+    assert response.json() == {"status": "accepted"}
+    assert session.query(Lesson).one().id == lesson.id
+    assert lesson.processing_status == "pending"
 
 
 def test_recording_transcript_completed_creates_lesson_for_subscribed_meeting():

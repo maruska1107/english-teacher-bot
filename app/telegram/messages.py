@@ -66,8 +66,7 @@ ZOOM_CONNECTED_WEBAPP_TEXT = (
 STUDENT_HOMEWORK_READY_TEXT_TEMPLATE = "✨ Итоги урока готовы\n\n📝 Домашка добавлена\n🧠 Новые карточки: {card_count}"
 TEACHER_LESSON_READY_TEXT_TEMPLATE = "✨ Урок готов к проверке\n\nНовые карточки: {card_count}"
 TEACHER_LESSON_READY_WEBAPP_TEXT = (
-    "Откройте раздел «На проверку», проверьте итоги, домашку и карточки, "
-    "а затем отправьте всё ученику."
+    "Проверьте итоги, домашку и карточки урока перед отправкой."
 )
 ZOOM_MEETING_LINK_HELP_TEXT = (
     "Пришлите ссылку Zoom в формате:\n"

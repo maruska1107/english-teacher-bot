@@ -174,10 +174,9 @@ async def test_process_pending_lesson_downloads_transcript_analyzes_and_notifies
     assert notifier.webapp_buttons == [
         (
             1001,
-            "Откройте раздел «На проверку», проверьте итоги, домашку и карточки, "
-            "а затем отправьте всё ученику.",
-            "Открыть На проверку",
-            "https://englishtutorai.ru/teacher/cards",
+            "Проверьте итоги, домашку и карточки урока перед отправкой.",
+            "Проверить урок",
+            f"https://englishtutorai.ru/teacher/cards?lesson={processed_lesson.id}",
         )
     ]
     assert notifier.messages[1][0] == 9001

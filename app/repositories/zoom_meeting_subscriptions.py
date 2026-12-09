@@ -37,14 +37,15 @@ class ZoomMeetingSubscriptionRepository:
         self.session.flush()
         return subscription
 
-    def active_for_user_and_meeting(self, user_id: int, meeting_id: str) -> ZoomMeetingSubscription | None:
-        return self.session.scalar(
-            select(ZoomMeetingSubscription).where(
-                ZoomMeetingSubscription.user_id == user_id,
-                ZoomMeetingSubscription.meeting_id == meeting_id,
-                ZoomMeetingSubscription.is_active.is_(True),
-            )
+    def active_for_user_and_meeting(
+        self, user_id: int, meeting_id: str, *, lock: bool = False,
+    ) -> ZoomMeetingSubscription | None:
+        query = select(ZoomMeetingSubscription).where(
+            ZoomMeetingSubscription.user_id == user_id,
+            ZoomMeetingSubscription.meeting_id == meeting_id,
+            ZoomMeetingSubscription.is_active.is_(True),
         )
+        return self.session.scalar(query.with_for_update() if lock else query)
 
     def active_exists(self, user_id: int, meeting_id: str) -> bool:
         return self.active_for_user_and_meeting(user_id=user_id, meeting_id=meeting_id) is not None

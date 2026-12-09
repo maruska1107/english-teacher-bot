@@ -6,6 +6,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const pythonSource = fs.readFileSync('app/api/teacher_webapp.py', 'utf8');
+const lessonSource = fs.readFileSync('app/static/teacher_lessons.js', 'utf8');
 const scriptStart = pythonSource.indexOf('SCRIPT = """') + 'SCRIPT = """'.length;
 const scriptEnd = pythonSource.indexOf('\n"""', scriptStart);
 assert.ok(scriptStart >= 'SCRIPT = """'.length && scriptEnd > scriptStart, 'teacher SCRIPT must be extractable');
@@ -224,22 +225,19 @@ test('teacher webapp exposes lesson review section and confirmation API', () => 
   assert.ok(pythonSource.includes('data-main-section="reviews"'));
   assert.ok(pythonSource.includes('data-main-section="help"'));
   assert.ok(pythonSource.includes('bottom-nav'));
-  assert.ok(pythonSource.includes('/api/teacher/lesson-reviews'));
-  assert.ok(pythonSource.includes('/confirm'));
-  assert.ok(pythonSource.includes('Подтвердить и отправить всё'));
+  assert.ok(lessonSource.includes('/api/teacher/lesson-reviews/history'));
+  assert.ok(lessonSource.includes('/confirm'));
+  assert.ok(lessonSource.includes('Посмотреть перед отправкой'));
 });
 
 test('teacher lesson review embeds editable lesson cards before unified send', () => {
-  const reviewTemplate = extractFunction('reviewTemplate');
   const reviewCardTemplate = extractFunction('reviewCardTemplate');
-  assert.ok(reviewTemplate.includes('reviewCardTemplate'));
-  assert.ok(reviewTemplate.includes('🧠 Новые карточки'));
+  assert.ok(lessonSource.includes('map(reviewCardTemplate)'));
+  assert.ok(lessonSource.includes('Слова урока'));
   assert.ok(reviewCardTemplate.includes('data-review-card-id'));
   assert.ok(reviewCardTemplate.includes('data-action="delete-review-card"'));
-  assert.ok(pythonSource.includes('/api/teacher/lesson-reviews/cards/${cardId}'));
-  assert.ok(pythonSource.includes('saveReviewCardEdits'));
-  assert.ok(pythonSource.includes('saveReviewCardsForLesson'));
-  assert.equal(pythonSource.includes('Проверить карточки'), false);
+  assert.ok(lessonSource.includes('/api/teacher/lesson-reviews/cards/${cardId}'));
+  assert.ok(lessonSource.includes('await saveLessonDraft(record)'));
 });
 
 test('teacher student detail keeps top nav stable and uses inner student tabs', () => {

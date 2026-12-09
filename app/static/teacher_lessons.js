@@ -1,0 +1,290 @@
+const lessonPhases = {
+  waiting: { label: 'Ждём расшифровку', help: 'Zoom ещё готовит расшифровку. Обновите урок позже.' },
+  processing: { label: 'В обработке', help: 'Разбор появится здесь после обработки записи.' },
+  review: { label: 'На проверку' },
+  sent: { label: 'Отправлено' },
+  failed: { label: 'Не обработан', help: 'Проверьте, что у встречи есть облачная запись и расшифровка в Zoom.' },
+  unassigned: { label: 'Без ученика', help: 'Привяжите конференцию к ученику или группе, чтобы следующие уроки попадали в его профиль.' },
+  legacy: { label: 'Статус не подтверждён', help: 'У этого старого урока нет сохранённого статуса отправки. Перед публикацией проверьте, получали ли ученики это задание.' },
+};
+const reviewFields = [
+  ['summary_text', 'Итоги урока'], ['wins_text', 'Что получилось'],
+  ['focus_text', 'Над чем поработать'], ['homework_items', 'Домашнее задание'],
+];
+const lessonDrafts = new Map();
+let lessonHistory = [];
+let activeLesson = null;
+let lessonFilter = 'all';
+let lessonOrigin = null;
+
+function lessonDate(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('ru-RU', {
+    day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  });
+}
+
+function lessonName(lesson) {
+  return lesson.profile_name || `Zoom · ${lesson.meeting_id}`;
+}
+
+function lessonListTemplate(lessons) {
+  if (!lessons.length) return '<div class="empty">В этом списке пока нет уроков.</div>';
+  return `<div class="profile-list">${lessons.map(lesson => `
+    <button type="button" class="profile-card lesson-row" data-open-lesson="${lesson.lesson_id}">
+      <span class="profile-info"><strong>${escapeHtml(lessonName(lesson))}</strong>
+        <span>${escapeHtml(lessonDate(lesson.lesson_at))}</span></span>
+      <span class="badge ${lesson.status === 'review' ? 'badge-new' : 'badge-muted'}">${lessonPhases[lesson.status].label}</span>
+      ${icon('chevron')}
+    </button>`).join('')}</div>`;
+}
+
+function renderLessonHistory() {
+  const pending = lessonHistory.filter(lesson => lesson.status === 'review').length;
+  const filters = [['all', 'Все'], ['review', `На проверку${pending ? ` · ${pending}` : ''}`], ['sent', 'Отправлены']];
+  const tabs = filters.map(([filter, title]) => `<button type="button" data-lesson-filter="${filter}"
+    class="${filter === lessonFilter ? 'tab-active' : ''}" aria-pressed="${filter === lessonFilter}">${title}</button>`).join('');
+  const refresh = '<button type="button" class="secondary section-add" data-action="refresh-lessons">Обновить</button>';
+  const lessons = lessonFilter === 'all' ? lessonHistory : lessonHistory.filter(lesson => lesson.status === lessonFilter);
+  reviewsEl.innerHTML = `${sectionHeading('Уроки', 'Разборы Zoom, задания и история отправки', refresh)}
+    <div class="tabs" aria-label="Статус урока">${tabs}</div>${lessonListTemplate(lessons)}`;
+}
+
+async function loadLessonHistory() {
+  setActiveMainSection('reviews');
+  activeLesson = null;
+  const request = mainRequestVersion;
+  reviewsEl.innerHTML = '<div class="empty">Загружаю уроки…</div>';
+  if (!initData) {
+    reviewsEl.innerHTML = '<div class="error">Откройте кабинет через кнопку в Telegram-боте.</div>';
+    return;
+  }
+  try {
+    const data = await api('/api/teacher/lesson-reviews/history');
+    if (request !== mainRequestVersion) return;
+    lessonHistory = data.lessons;
+    renderLessonHistory();
+  } catch (error) {
+    if (request !== mainRequestVersion) return;
+    reviewsEl.innerHTML = '<div class="error">Не удалось загрузить уроки.</div><div class="actions">'
+      + '<button type="button" class="secondary" data-action="refresh-lessons">Попробовать ещё раз</button></div>';
+    setStatus(error.message);
+  }
+}
+
+function canEditLesson(lesson) {
+  return lesson.status === 'review' || lesson.status === 'legacy';
+}
+
+function draftFor(lesson) {
+  const previous = lessonDrafts.get(lesson.lesson_id);
+  if (canEditLesson(lesson) && previous && previous.saved !== previous.version) return previous;
+  if (!canEditLesson(lesson)) lessonDrafts.delete(lesson.lesson_id);
+  const fields = Object.fromEntries(reviewFields.map(([name]) => [name, lesson[name]]));
+  fields.homework_items = fields.homework_items.join('\n');
+  const cards = new Map(lesson.cards.map(card => [card.id, { ...card }]));
+  const record = { lesson, fields, cards, version: 0, saved: 0, pending: null, timer: null };
+  if (canEditLesson(lesson)) lessonDrafts.set(lesson.lesson_id, record);
+  return record;
+}
+
+function recipientTemplate(lesson) {
+  if (!lesson.recipients.length) return '';
+  return `<section class="panel"><h2>Ученики</h2><ul class="recipient-list">${lesson.recipients.map(recipient => `
+    <li>${escapeHtml(recipient.name)} <span class="badge ${recipient.telegram_connected ? 'badge-new' : 'badge-muted'}">
+      ${recipient.telegram_connected ? 'Подключён к Telegram' : 'Ещё не подключён'}</span></li>`).join('')}</ul></section>`;
+}
+
+function lessonMaterials(record) {
+  const textBlocks = reviewFields.map(([name, label]) => {
+    const value = record.fields[name];
+    if (!value.trim()) return '';
+    const body = name === 'homework_items'
+      ? `<ul>${value.split('\n').filter(item => item.trim()).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`
+      : `<p class="multiline">${escapeHtml(value)}</p>`;
+    return `<section><h3>${label}</h3>${body}</section>`;
+  }).join('');
+  const vocabulary = [...record.cards.values()].map(card => `<li><strong>${escapeHtml(card.term)}</strong> —
+    ${escapeHtml(card.translation_ru)}${card.example_sentence ? `<p>${escapeHtml(card.example_sentence)}</p>` : ''}</li>`);
+  return `<section class="panel">${textBlocks || '<p>Задания и итоги не добавлены.</p>'}
+    ${vocabulary.length ? `<h3>Слова урока</h3><ul>${vocabulary.join('')}</ul>` : ''}</section>`;
+}
+
+function renderLesson(record, { preview = false, notice = '' } = {}) {
+  const lesson = record.lesson;
+  const phase = lessonPhases[lesson.status];
+  const backLabel = preview ? 'К редактированию' : 'К списку уроков';
+  const backAction = preview ? 'close-preview' : 'back-to-lessons';
+  const back = `<button type="button" class="back-button" data-action="${backAction}">${icon('back')} ${backLabel}</button>`;
+  const header = sectionHeading(escapeHtml(lessonName(lesson)), escapeHtml(lessonDate(lesson.lesson_at)),
+    `<span class="badge badge-muted">${phase.label}</span>`);
+  const status = `<p class="review-status" id="review-save-status" role="status">${escapeHtml(notice)}</p>`;
+  const help = phase.help && !preview ? `<div class="empty lesson-help">${phase.help}</div>` : '';
+  if (preview || !canEditLesson(lesson)) {
+    const showMaterials = preview || lesson.status === 'sent';
+    const send = preview ? `<div class="actions"><button type="button" class="primary" data-action="confirm-review"
+      ${lesson.recipients.length ? '' : 'disabled'}>
+      Отправить ${lesson.recipients.length === 1 ? 'ученику' : 'группе'}</button></div>` : '';
+    const refresh = showMaterials ? '' : `<div class="actions"><button type="button" class="secondary"
+      data-action="refresh-lesson">Обновить статус</button></div>`;
+    reviewsEl.innerHTML = `${back}${header}${help}${preview ? '<h2>Так ученик увидит урок</h2>' : ''}
+      ${showMaterials ? lessonMaterials(record) : ''}${recipientTemplate(lesson)}${send}${refresh}${status}`;
+    return;
+  }
+  const fields = reviewFields.map(([name, label]) => `<label for="review-${name}">${label}</label>
+    <textarea id="review-${name}" name="${name}" maxlength="12000" data-review-field>${escapeHtml(record.fields[name])}</textarea>`).join('');
+  const cards = [...record.cards.values()].map(reviewCardTemplate).join('');
+  reviewsEl.innerHTML = `${back}${header}${help}${recipientTemplate(lesson)}
+    <article data-lesson-id="${lesson.lesson_id}"><div class="panel">${fields}</div>
+    <h2>Слова урока</h2>${cards || '<p class="lead">Новых карточек по этому уроку нет.</p>'}
+    <div class="actions"><button type="button" class="secondary" data-action="save-review">Сохранить</button>
+      <button type="button" class="primary" data-action="preview-review">Посмотреть перед отправкой</button></div>
+    ${status}</article>`;
+}
+
+async function openLesson(lessonId, origin = null) {
+  setActiveMainSection('reviews');
+  activeLesson = null;
+  lessonOrigin = origin;
+  const request = mainRequestVersion;
+  reviewsEl.innerHTML = '<div class="empty">Загружаю урок…</div>';
+  if (!initData) {
+    reviewsEl.innerHTML = '<div class="error">Откройте урок через кнопку в Telegram-боте.</div>';
+    return;
+  }
+  try {
+    const lesson = await api(`/api/teacher/lesson-reviews/${lessonId}`);
+    if (request !== mainRequestVersion) return;
+    activeLesson = draftFor(lesson);
+    renderLesson(activeLesson);
+    window.scrollTo(0, 0);
+  } catch (_) {
+    if (request !== mainRequestVersion) return;
+    reviewsEl.innerHTML = '<div class="error">Урок недоступен.</div><div class="actions">'
+      + '<button type="button" class="secondary" data-action="back-to-lessons">К списку уроков</button></div>';
+  }
+}
+
+function reviewNotice(record, text) {
+  if (activeMainSection === 'reviews' && activeLesson === record) {
+    const status = document.getElementById('review-save-status');
+    if (status) status.textContent = text;
+  }
+}
+
+function updateClosingConfirmation() {
+  const dirtyLesson = [...lessonDrafts.values()].some(record => record.version !== record.saved);
+  if (dirtyLesson || vocabularyEdits.size) tg?.enableClosingConfirmation?.();
+  else tg?.disableClosingConfirmation?.();
+}
+
+async function saveLessonDraft(record) {
+  clearTimeout(record.timer);
+  while (record.pending) await record.pending;
+  if (record.saved === record.version) return;
+  const version = record.version;
+  const cards = [...record.cards.values()].map(({ id, term, translation_ru, example_sentence }) => ({
+    id, term: term.trim(), translation_ru: translation_ru.trim(), example_sentence,
+  }));
+  if (cards.some(card => !card.term || !card.translation_ru)) throw new Error('В карточке нужны слово и перевод.');
+  const payload = { ...record.fields, cards,
+    homework_items: record.fields.homework_items.split('\n').map(item => item.trim()).filter(Boolean) };
+  reviewNotice(record, 'Сохраняю…');
+  record.pending = api(`/api/teacher/lesson-reviews/${record.lesson.lesson_id}/draft`, {
+    method: 'PATCH', body: JSON.stringify(payload),
+  });
+  try {
+    await record.pending;
+    record.saved = version;
+    if (record.version === version) reviewNotice(record, 'Черновик сохранён');
+  } finally {
+    record.pending = null;
+    updateClosingConfirmation();
+  }
+}
+
+reviewsEl.addEventListener('input', event => {
+  const record = activeLesson;
+  if (!record || !canEditLesson(record.lesson)) return;
+  const field = event.target;
+  const card = field.closest('[data-review-card-id]');
+  if (field.matches('[data-review-field]')) record.fields[field.name] = field.value;
+  else if (card && record.cards.has(Number(card.dataset.reviewCardId))) {
+    record.cards.get(Number(card.dataset.reviewCardId))[field.name] = field.value;
+  } else return;
+  record.version += 1;
+  updateClosingConfirmation();
+  reviewNotice(record, 'Есть несохранённые правки');
+  clearTimeout(record.timer);
+  record.timer = setTimeout(() => saveLessonDraft(record).catch(error => reviewNotice(record, error.message)), 700);
+});
+
+async function removeLessonCard(record, cardId) {
+  if (!confirm('Удалить эту карточку из урока?')) return;
+  await saveLessonDraft(record);
+  await api(`/api/teacher/lesson-reviews/cards/${cardId}`, { method: 'DELETE' });
+  record.cards.delete(cardId);
+  if (activeMainSection === 'reviews' && activeLesson === record) renderLesson(record, { notice: 'Карточка удалена' });
+}
+
+async function publishLesson(record) {
+  const { lesson_id: lessonId, status } = record.lesson;
+  if (status === 'legacy' && !confirm('Отправить старый урок? Задание может уже быть у учеников.')) return;
+  await saveLessonDraft(record);
+  const params = status === 'legacy' ? '?acknowledge_legacy=true' : '';
+  const result = await api(`/api/teacher/lesson-reviews/${lessonId}/confirm${params}`, { method: 'POST' });
+  lessonDrafts.delete(lessonId);
+  updateClosingConfirmation();
+  record.lesson.status = 'sent';
+  const notes = ['Урок опубликован.'];
+  if (result.unlinked_count) notes.push(`Пока без Telegram: ${result.unlinked_count}. Задание появится после подключения.`);
+  if (result.notification_failures) notes.push(`Не удалось отправить уведомления: ${result.notification_failures}.`);
+  if (activeMainSection === 'reviews' && activeLesson === record) renderLesson(record, { notice: notes.join(' ') });
+}
+
+reviewsEl.addEventListener('click', async event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.dataset.openLesson) return openLesson(Number(button.dataset.openLesson));
+  if (button.dataset.lessonFilter) {
+    lessonFilter = button.dataset.lessonFilter;
+    renderLessonHistory();
+    return;
+  }
+  const action = button.dataset.action;
+  if (action === 'refresh-lessons') return loadLessonHistory();
+  if (action === 'back-to-lessons') {
+    if (lessonOrigin) {
+      setActiveMainSection('profiles');
+      return openProfile(lessonOrigin, 'lessons');
+    }
+    return loadLessonHistory();
+  }
+  const record = activeLesson;
+  if (!record || !action || record.sending) return;
+  button.disabled = true;
+  try {
+    if (action === 'refresh-lesson') await openLesson(record.lesson.lesson_id, lessonOrigin);
+    if (action === 'save-review') {
+      await saveLessonDraft(record);
+      reviewNotice(record, 'Черновик сохранён');
+    }
+    if (action === 'preview-review') {
+      while (record.saved !== record.version) await saveLessonDraft(record);
+      if (activeMainSection === 'reviews' && activeLesson === record) renderLesson(record, { preview: true });
+    }
+    if (action === 'close-preview') renderLesson(record);
+    if (action === 'delete-review-card') {
+      await removeLessonCard(record, Number(button.closest('[data-review-card-id]').dataset.reviewCardId));
+    }
+    if (action === 'confirm-review') {
+      record.sending = true;
+      await publishLesson(record);
+    }
+  } catch (error) {
+    reviewNotice(record, error.message);
+  } finally {
+    if (action === 'confirm-review') record.sending = false;
+    button.disabled = false;
+  }
+});

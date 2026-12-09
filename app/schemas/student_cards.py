@@ -3,6 +3,7 @@ from pydantic import BaseModel, Field
 
 class StudentCardRead(BaseModel):
     id: int
+    lesson_id: int | None = None
     term: str
     translation_ru: str
     example_sentence: str | None = None
@@ -30,6 +31,7 @@ class StudentCardProgressResponse(BaseModel):
 
 
 class StudentHomeworkRead(BaseModel):
+    lesson_id: int | None = None
     slot: str
     lesson_date_label: str
     summary_text: str

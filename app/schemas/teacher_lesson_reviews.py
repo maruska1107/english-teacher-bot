@@ -1,6 +1,9 @@
-from pydantic import BaseModel
+from datetime import datetime
+from typing import Literal
 
-from app.schemas.cards import VocabularyCardRead
+from pydantic import BaseModel, Field
+
+from app.schemas.cards import VocabularyCardRead, VocabularyCardUpdate
 from app.schemas.student_cards import StudentHomeworkRead
 
 
@@ -20,4 +23,44 @@ class TeacherLessonReviewListResponse(BaseModel):
 
 
 class TeacherLessonReviewConfirmResponse(StudentHomeworkRead):
-    pass
+    recipient_count: int
+    unlinked_count: int
+    notification_failures: int
+
+
+class LessonReviewContent(BaseModel):
+    summary_text: str = Field(max_length=12000)
+    wins_text: str = Field(max_length=12000)
+    focus_text: str = Field(max_length=12000)
+    homework_items: list[str] = Field(max_length=100)
+
+
+class LessonReviewCardUpdate(VocabularyCardUpdate):
+    id: int
+
+
+class LessonReviewDraftUpdate(LessonReviewContent):
+    cards: list[LessonReviewCardUpdate] = Field(default_factory=list, max_length=300)
+
+
+class LessonReviewRecipient(BaseModel):
+    name: str
+    telegram_connected: bool
+
+
+class TeacherLessonInfo(BaseModel):
+    lesson_id: int
+    profile_id: int | None
+    profile_name: str | None
+    meeting_id: str
+    lesson_at: datetime
+    status: Literal["waiting", "processing", "review", "sent", "failed", "unassigned", "legacy"]
+
+
+class TeacherLessonHistory(BaseModel):
+    lessons: list[TeacherLessonInfo]
+
+
+class TeacherLessonDetail(TeacherLessonInfo, LessonReviewContent):
+    cards: list[VocabularyCardRead]
+    recipients: list[LessonReviewRecipient]

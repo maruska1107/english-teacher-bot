@@ -44,6 +44,7 @@ def get_current_student(
 def card_to_response(card: VocabularyCard, progress_status: str) -> StudentCardRead:
     return StudentCardRead(
         id=card.id,
+        lesson_id=card.lesson_id,
         term=card.term,
         translation_ru=card.translation_ru,
         example_sentence=card.example_sentence,
@@ -59,6 +60,7 @@ def card_to_response(card: VocabularyCard, progress_status: str) -> StudentCardR
 
 def homework_to_response(homework) -> StudentHomeworkRead:
     return StudentHomeworkRead(
+        lesson_id=homework.lesson_id,
         slot=homework.slot,
         lesson_date_label=homework.lesson_date_label,
         summary_text=homework.summary_text,

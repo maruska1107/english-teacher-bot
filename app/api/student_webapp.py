@@ -482,12 +482,18 @@ const navButtons = Array.from(document.querySelectorAll("button[data-section]"))
 let allCards = [];
 let homeworkItems = [];
 let homeworkLoaded = false;
+let homeworkRequest = null;
+let homeworkError = false;
+let cardsLoaded = false;
+let cardsError = false;
 let studyCards = [];
 let currentIndex = 0;
 let isFlipped = false;
 let currentSection = "homework";
 let currentCardMode = "study";
 let listFilter = "learning";
+let lessonScope = null;
+const openedHomeworkId = Number(new URLSearchParams(window.location.search).get("lesson"));
 
 function setStatus(text) {
   statusEl.textContent = text;
@@ -506,14 +512,18 @@ async function api(path, options = {}) {
     headers: { ...headers(), ...(options.headers || {}) },
   });
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(`${response.status}: ${text}`);
+    throw new Error(response.status === 401 || response.status === 403
+      ? "Откройте кабинет заново через Telegram." : "Не удалось загрузить данные. Попробуйте ещё раз.");
   }
   return response.json();
 }
 
 function getStudyCards() {
-  return allCards.filter((card) => card.status !== "known");
+  return scopedCards().filter((card) => card.status !== "known");
+}
+
+function scopedCards() {
+  return lessonScope === null ? allCards : allCards.filter(card => card.lesson_id === lessonScope);
 }
 
 function cardsByStatus(status) {
@@ -569,7 +579,10 @@ function iconSvg(name) {
 function cardModeSwitch() {
   const studyClass = currentCardMode === "study" ? "card-mode-tab-active" : "card-mode-tab";
   const listClass = currentCardMode === "list" ? "card-mode-tab-active" : "card-mode-tab";
-  return `
+  const scope = lessonScope === null ? "" : `<div class="actions">
+    <span class="study-progress">Слова урока</span><button type="button" class="secondary-button"
+    data-clear-lesson>Все слова</button></div>`;
+  return `${scope}
     <div class="card-mode-switch" aria-label="Режим карточек">
       <button type="button" class="${studyClass}" data-card-mode="study">${iconSvg("learn")} Учить</button>
       <button type="button" class="${listClass}" data-card-mode="list">${iconSvg("list")} Список</button>
@@ -580,6 +593,10 @@ function renderStats() {
   hideSections();
   setActiveSection("stats");
   statsEl.classList.remove("hidden");
+  if (!cardsLoaded) {
+    statsEl.innerHTML = cardsLoadingTemplate();
+    return;
+  }
 
   const total = allCards.length;
   const known = countByStatus("known");
@@ -613,11 +630,16 @@ function renderStudyCard() {
   hideSections();
   setActiveSection("cards");
   studyEl.classList.remove("hidden");
+  if (!cardsLoaded) {
+    studyEl.innerHTML = cardsLoadingTemplate();
+    return;
+  }
   studyCards = getStudyCards();
 
   if (!studyCards.length) {
-    studyEl.innerHTML = `${cardModeSwitch()}<div class="empty">Все слова уже в категории “Знаю”</div>`;
-    setStatus("Все слова выучены");
+    const text = scopedCards().length ? "Все слова уже в категории «Знаю»" : "Здесь пока нет слов для тренировки.";
+    studyEl.innerHTML = `${cardModeSwitch()}<div class="empty">${text}</div>`;
+    setStatus("");
     return;
   }
 
@@ -638,7 +660,7 @@ function renderStudyCard() {
     : `<button class="learning" type="button" disabled>${iconSvg("paw")} Ещё учу</button>
        <button class="known" type="button" disabled>${iconSvg("paw")} Знаю</button>`;
 
-  const newCount = countByStatus("new");
+  const newCount = scopedCards().filter(card => card.status === "new").length;
   const newBadge = newCount ? `<span class="badge">${iconSvg("spark")} Новых слов: +${newCount}</span>` : "";
 
   studyEl.innerHTML = `
@@ -685,10 +707,7 @@ function listFilterSwitch() {
 }
 
 function getFilteredListCards() {
-  if (listFilter === "known") {
-    return allCards.filter((card) => card.status === "known");
-  }
-  return allCards.filter((card) => card.status !== "known");
+  return scopedCards().filter(card => (card.status === "known") === (listFilter === "known"));
 }
 
 function cardListTemplate(card) {
@@ -710,6 +729,10 @@ function renderCardList() {
   hideSections();
   setActiveSection("cards");
   studyEl.classList.remove("hidden");
+  if (!cardsLoaded) {
+    studyEl.innerHTML = cardsLoadingTemplate();
+    return;
+  }
   const cards = getFilteredListCards();
   const listHtml = cards.length
     ? cards.map((card) => cardListTemplate(card)).join("")
@@ -727,10 +750,12 @@ function homeworkCardTemplate(item) {
   const cardClass = item.slot === "current" ? "homework-card" : "homework-card homework-previous";
   const homeworkList = item.homework_items.length
     ? item.homework_items.map((entry) => `<li>${escapeHtml(entry)}</li>`).join("")
-    : "<li>Домашка будет добавлена после проверки урока.</li>";
-  const cardsButton = item.new_cards_count
+    : "<li>К этому уроку задания нет.</li>";
+  const lessonId = item.lesson_id;
+  const lessonCardCount = allCards.filter(card => card.lesson_id === lessonId).length;
+  const cardsButton = Number.isSafeInteger(lessonId) && lessonId > 0 && (lessonCardCount || item.new_cards_count)
     ? `<div class="actions homework-actions">
-         <button type="button" class="known" data-section="cards">Учить ${item.new_cards_count} слов</button>
+         <button type="button" class="known" data-homework-lesson="${lessonId}">Учить слова урока</button>
        </div>`
     : "";
   const summaryBlock = item.summary_text
@@ -743,14 +768,14 @@ function homeworkCardTemplate(item) {
     ? `<div class="homework-block"><h3>${iconSvg("words")} Фокус</h3><p>${escapeHtml(item.focus_text)}</p></div>`
     : "";
   return `
-    <article class="${cardClass}">
+    <article class="${cardClass}"${lessonId === openedHomeworkId ? ' id="homework-from-notice"' : ''}>
       <h2>${title}</h2>
       <p class="homework-date">${escapeHtml(item.lesson_date_label)}</p>
+      <div class="homework-block"><ul class="homework-list">${homeworkList}</ul></div>
+      ${cardsButton}
       ${summaryBlock}
       ${winsBlock}
       ${focusBlock}
-      <div class="homework-block"><h3>${iconSvg("homework")} Домашка</h3><ul class="homework-list">${homeworkList}</ul></div>
-      ${cardsButton}
     </article>`;
 }
 
@@ -759,35 +784,51 @@ function renderHomework() {
   setActiveSection("homework");
   homeworkEl.classList.remove("hidden");
   if (!homeworkLoaded) {
-    homeworkEl.innerHTML = `<div class="section-pill"><span>${iconSvg("homework")} Домашка</span></div><div class="status">Загружаю домашку...</div>`;
-    setStatus("Загружаю домашку...");
+    if (homeworkError) {
+      homeworkEl.innerHTML = '<div class="error">Не удалось загрузить домашку.</div>'
+        + '<button type="button" class="secondary-button" data-retry-homework>Попробовать ещё раз</button>';
+      return;
+    }
+    homeworkEl.innerHTML = '<div class="status">Загружаю домашку…</div>';
     loadHomework();
     return;
   }
   if (!homeworkItems.length) {
-    homeworkEl.innerHTML = `<div class="section-pill"><span>${iconSvg("homework")} Домашка</span></div><div class="empty">Пока домашки нет. После урока преподаватель отправит её сюда.</div>`;
+    homeworkEl.innerHTML = '<div class="empty">Пока домашки нет. После урока преподаватель отправит её сюда.</div>';
     setStatus("");
     return;
   }
-  homeworkEl.innerHTML = `<div class="section-pill"><span>${iconSvg("homework")} Домашка</span></div>${homeworkItems.map((item) => homeworkCardTemplate(item)).join("")}`;
+  homeworkEl.innerHTML = homeworkItems.map(homeworkCardTemplate).join("");
   setStatus("");
 }
 
 async function loadHomework() {
+  if (homeworkRequest) return homeworkRequest;
   if (!initData) {
-    homeworkEl.innerHTML = '<div class="error">Откройте эту страницу внутри Telegram WebApp.</div>';
-    setStatus("Нет Telegram initData");
+    homeworkEl.innerHTML = '<div class="error">Откройте домашку через кнопку в Telegram-боте.</div>';
     return;
   }
+  homeworkRequest = api("/api/student/homework");
   try {
-    const data = await api("/api/student/homework");
+    const data = await homeworkRequest;
     homeworkItems = data.items;
     homeworkLoaded = true;
-    renderHomework();
-  } catch (error) {
-    homeworkEl.innerHTML = `<div class="error">Ошибка загрузки: ${escapeHtml(error.message)}</div>`;
-    setStatus("Ошибка");
+  } catch (_) {
+    homeworkError = true;
+  } finally {
+    homeworkRequest = null;
   }
+  if (currentSection === "homework") {
+    renderHomework();
+    document.getElementById("homework-from-notice")?.scrollIntoView();
+  }
+}
+
+function cardsLoadingTemplate() {
+  if (!initData) return '<div class="error">Откройте слова через кнопку в Telegram-боте.</div>';
+  if (!cardsError) return '<div class="empty">Загружаю слова…</div>';
+  return '<div class="error">Не удалось загрузить слова.</div>'
+    + '<button type="button" class="secondary-button" data-retry-cards>Попробовать ещё раз</button>';
 }
 
 function renderCurrentSection() {
@@ -812,6 +853,7 @@ async function updateProgress(cardId, progress) {
     body: JSON.stringify({ status: progress }),
   });
   allCards = allCards.map((card) => (card.id === Number(cardId) ? { ...card, status: result.status } : card));
+  if (currentSection !== "cards") return;
   if (currentCardMode === "list") {
     renderCardList();
     return;
@@ -826,25 +868,32 @@ async function updateProgress(cardId, progress) {
 }
 
 async function loadCards() {
-  if (!initData) {
-    studyEl.innerHTML = '<div class="error">Откройте эту страницу внутри Telegram WebApp.</div>';
-    setStatus("Нет Telegram initData");
-    return;
-  }
-  setStatus("Загружаю карточки...");
+  if (!initData) return;
+  cardsError = false;
   try {
     const data = await api("/api/student/cards");
     allCards = data.cards;
+    cardsLoaded = true;
     currentIndex = 0;
     isFlipped = false;
-    renderCurrentSection();
-  } catch (error) {
-    studyEl.innerHTML = `<div class="error">Ошибка загрузки: ${escapeHtml(error.message)}</div>`;
-    setStatus("Ошибка");
+  } catch (_) {
+    cardsError = true;
   }
+  renderCurrentSection();
 }
 
 studyEl.addEventListener("click", async (event) => {
+  if (event.target.closest("[data-retry-cards]")) {
+    loadCards();
+    return;
+  }
+  if (event.target.closest("[data-clear-lesson]")) {
+    lessonScope = null;
+    currentIndex = 0;
+    isFlipped = false;
+    renderCurrentSection();
+    return;
+  }
   const modeButton = event.target.closest("button[data-card-mode]");
   if (modeButton) {
     currentCardMode = modeButton.dataset.cardMode;
@@ -894,11 +943,22 @@ studyEl.addEventListener("keydown", (event) => {
   handleFlashcardActivation(event, flipCard);
 });
 
+statsEl.addEventListener("click", event => {
+  if (event.target.closest("[data-retry-cards]")) loadCards();
+});
+
 homeworkEl.addEventListener("click", (event) => {
-  const sectionButton = event.target.closest("button[data-section]");
-  if (!sectionButton) return;
-  currentSection = sectionButton.dataset.section;
-  if (currentSection === "cards") currentCardMode = "study";
+  if (event.target.closest("[data-retry-homework]")) {
+    homeworkError = false;
+    renderHomework();
+    return;
+  }
+  const button = event.target.closest("button[data-homework-lesson]");
+  if (!button) return;
+  lessonScope = Number(button.dataset.homeworkLesson);
+  currentSection = "cards";
+  currentCardMode = "study";
+  listFilter = "learning";
   currentIndex = 0;
   isFlipped = false;
   renderCurrentSection();
@@ -909,11 +969,15 @@ navButtons.forEach((button) => {
     currentIndex = 0;
     isFlipped = false;
     currentSection = button.dataset.section;
-    if (currentSection === "cards") currentCardMode = button.dataset.cardMode || "study";
+    if (currentSection === "cards") {
+      lessonScope = null;
+      currentCardMode = button.dataset.cardMode || "study";
+    }
     renderCurrentSection();
   });
 });
 
+renderCurrentSection();
 loadCards();
 """
 
@@ -959,9 +1023,9 @@ def _page() -> str:
   <nav class="bottom-nav" aria-label="Нижняя навигация">
     <button type="button" data-section="homework" class="tab-active">
       <span class="nav-icon">
-        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8 12 4l8 4-8 4z"></path><path d="M7 10.5V15c2.5 2 7.5 2 10 0v-4.5"></path><path d="M20 8v5"></path></svg>
+        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19h12"></path><path d="M7 15.5 16.5 6 20 9.5 10.5 19 6 20z"></path><path d="M14.5 8 18 11.5"></path></svg>
       </span>
-      Учиться
+      Домашка
     </button>
     <button type="button" data-section="cards" data-card-mode="study" class="secondary-button">
       <span class="nav-icon">

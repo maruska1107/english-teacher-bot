@@ -4,14 +4,25 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 from pydantic import ConfigDict
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_db_session
-from app.models import LearningProfile, User, VocabularyCard
+from app.models import (
+    LearningProfile,
+    LearningProfileMember,
+    Lesson,
+    Student,
+    User,
+    VocabularyCard,
+    ZoomMeetingSubscription,
+)
 from app.repositories.learning_profiles import LearningProfileRepository
+from app.repositories.lessons import LessonRepository
 from app.repositories.users import UserRepository
 from app.repositories.vocabulary_cards import VocabularyCardRepository
+from app.repositories.zoom_meeting_subscriptions import ZoomMeetingSubscriptionRepository
 from app.schemas.cards import (
     BatchPublishCardsRequest,
     BatchPublishCardsResponse,
@@ -21,7 +32,11 @@ from app.schemas.cards import (
     TeacherCardProfileRead,
     TeacherProfileCreateRequest,
     TeacherProfileCreateResponse,
+    TeacherProfileMemberRead,
+    TeacherProfileSettingsRead,
     TeacherProfileStudentInviteRead,
+    TeacherProfileZoomRequest,
+    TeacherZoomAuthorizationRead,
     VocabularyCardCreate,
     VocabularyCardListResponse,
     VocabularyCardRead,
@@ -37,6 +52,8 @@ from app.services.openverse_images import (
 )
 from app.telegram.invites import build_student_invite_link, generate_invite_token, hash_invite_token
 from app.telegram.webapp_auth import TelegramWebAppAuthError, verify_telegram_webapp_init_data
+from app.zoom.meeting_links import extract_zoom_meeting_id
+from app.zoom.oauth import ZoomOAuthService
 
 router = APIRouter(prefix="/api/teacher/cards", tags=["teacher-cards"])
 profiles_router = APIRouter(prefix="/api/teacher/card-profiles", tags=["teacher-card-profiles"])
@@ -145,7 +162,7 @@ def list_card_profiles(
     return TeacherCardProfileListResponse(profiles=profiles)
 
 
-def _student_invite_response(settings: Settings, student) -> TeacherProfileStudentInviteRead:
+def _student_invite_response(settings: Settings, student: Student) -> TeacherProfileStudentInviteRead:
     raw_token = generate_invite_token()
     student.invite_token_hash = hash_invite_token(raw_token)
     student.invite_status = "active"
@@ -168,7 +185,7 @@ def create_card_profile(
             teacher_user_id=teacher.id,
             student_name=payload.name,
         )
-        students = [_student_invite_response(settings, student)]
+        students = [_student_invite_response(settings, student)] if student.telegram_user_id is None else []
     else:
         if not payload.member_names:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Group members are required")
@@ -180,12 +197,124 @@ def create_card_profile(
         students = [
             _student_invite_response(settings, membership.student)
             for membership in sorted(profile.memberships, key=lambda profile_member: profile_member.student.name)
+            if membership.student.telegram_user_id is None
         ]
     session.commit()
     return TeacherProfileCreateResponse(
         profile=profile_to_response(profile, new_count=0, published_count=0),
         students=students,
     )
+
+
+def _profile_settings(session: Session, profile: LearningProfile) -> TeacherProfileSettingsRead:
+    subscriptions = session.scalars(
+        select(ZoomMeetingSubscription.meeting_id).where(
+            ZoomMeetingSubscription.user_id == profile.teacher_user_id,
+            ZoomMeetingSubscription.learning_profile_id == profile.id,
+            ZoomMeetingSubscription.is_active.is_(True),
+        ).order_by(ZoomMeetingSubscription.id)
+    )
+    members = sorted(profile.memberships, key=lambda member: (member.student.name.casefold(), member.student.id))
+    return TeacherProfileSettingsRead(
+        zoom_connected=LessonRepository(session).has_zoom_connection(profile.teacher_user_id),
+        zoom_meeting_ids=list(subscriptions),
+        students=[TeacherProfileMemberRead(
+            id=member.student.id, name=member.student.name,
+            telegram_connected=member.student.telegram_user_id is not None,
+        ) for member in members],
+    )
+
+
+@profiles_router.get("/{profile_id}/settings", response_model=TeacherProfileSettingsRead)
+def get_profile_settings(
+    profile_id: int,
+    session: Annotated[Session, Depends(get_db_session)],
+    teacher: Annotated[User, Depends(get_current_teacher)],
+) -> TeacherProfileSettingsRead:
+    return _profile_settings(session, get_teacher_profile_or_404(session, teacher, profile_id))
+
+
+@profiles_router.post("/zoom-connect", response_model=TeacherZoomAuthorizationRead)
+def get_zoom_authorization_link(
+    session: Annotated[Session, Depends(get_db_session)],
+    teacher: Annotated[User, Depends(get_current_teacher)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> TeacherZoomAuthorizationRead:
+    try:
+        url = ZoomOAuthService(session, settings).build_authorization_url(teacher)
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Подключение Zoom недоступно",
+        ) from exc
+    return TeacherZoomAuthorizationRead(authorization_url=url)
+
+
+@profiles_router.put("/{profile_id}/zoom", response_model=TeacherProfileSettingsRead)
+def attach_profile_zoom(
+    profile_id: int,
+    payload: TeacherProfileZoomRequest,
+    session: Annotated[Session, Depends(get_db_session)],
+    teacher: Annotated[User, Depends(get_current_teacher)],
+) -> TeacherProfileSettingsRead:
+    profile = get_teacher_profile_or_404(session, teacher, profile_id)
+    meeting_id = extract_zoom_meeting_id(payload.meeting_url)
+    if meeting_id is None:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Проверьте ссылку Zoom")
+    repository = ZoomMeetingSubscriptionRepository(session)
+    session.scalar(select(User.id).where(User.id == teacher.id).with_for_update())
+    existing = repository.active_for_user_and_meeting(teacher.id, meeting_id, lock=True)
+    if existing is not None and existing.learning_profile_id not in {None, profile.id}:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Эта конференция привязана к другому профилю")
+    repository.upsert_for_user(teacher.id, meeting_id, payload.meeting_url, profile.id)
+    session.execute(update(Lesson).where(
+        Lesson.teacher_user_id == teacher.id,
+        Lesson.meeting_id == meeting_id,
+        Lesson.learning_profile_id.is_(None),
+        Lesson.processing_status.in_(["pending", "waiting_transcript"]),
+    ).values(learning_profile_id=profile.id))
+    session.commit()
+    return _profile_settings(session, profile)
+
+
+@profiles_router.delete("/{profile_id}/zoom/{meeting_id}", response_model=TeacherProfileSettingsRead)
+def detach_profile_zoom(
+    profile_id: int,
+    meeting_id: str,
+    session: Annotated[Session, Depends(get_db_session)],
+    teacher: Annotated[User, Depends(get_current_teacher)],
+) -> TeacherProfileSettingsRead:
+    profile = get_teacher_profile_or_404(session, teacher, profile_id)
+    subscription = ZoomMeetingSubscriptionRepository(session).active_for_user_and_meeting(
+        teacher.id, meeting_id, lock=True,
+    )
+    if subscription is None or subscription.learning_profile_id != profile.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Конференция не найдена в этом профиле")
+    subscription.is_active = False
+    session.commit()
+    return _profile_settings(session, profile)
+
+
+@profiles_router.post("/{profile_id}/students/{student_id}/invite", response_model=TeacherProfileStudentInviteRead)
+def renew_student_invitation(
+    profile_id: int,
+    student_id: int,
+    session: Annotated[Session, Depends(get_db_session)],
+    teacher: Annotated[User, Depends(get_current_teacher)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> TeacherProfileStudentInviteRead:
+    profile = get_teacher_profile_or_404(session, teacher, profile_id)
+    student = session.scalar(select(Student).join(LearningProfileMember).where(
+        LearningProfileMember.learning_profile_id == profile.id,
+        Student.id == student_id,
+        Student.teacher_user_id == teacher.id,
+    ).with_for_update(of=Student))
+    if student is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ученик не найден в этом профиле")
+    if student.telegram_user_id is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ученик уже подключён к Telegram")
+    invite = _student_invite_response(settings, student)
+    session.commit()
+    return invite
 
 
 @router.get("", response_model=VocabularyCardListResponse)

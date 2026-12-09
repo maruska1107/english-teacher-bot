@@ -1,0 +1,177 @@
+let profileLessons = [];
+let profileSettings = null;
+const profileInvites = new Map();
+const profileApi = '/api/teacher/card-profiles';
+
+async function loadProfileTab() {
+  const request = profileRequestVersion;
+  const profileId = selectedProfile.id;
+  setStatus('');
+  renderSelectedProfile('<div class="empty">Загружаю…</div>');
+  try {
+    if (selectedStudentTab === 'cards') return await loadProfileCards();
+    if (selectedStudentTab === 'homework') return await loadSelectedHomework();
+    if (selectedStudentTab === 'lessons') {
+      const { lessons } = await api(`/api/teacher/lesson-reviews/history?profile_id=${profileId}`);
+      if (request !== profileRequestVersion) return;
+      profileLessons = lessons;
+    } else {
+      const data = await api(`${profileApi}/${profileId}/settings`);
+      if (request !== profileRequestVersion) return;
+      profileSettings = data;
+    }
+    renderSelectedProfile();
+  } catch (error) {
+    if (request !== profileRequestVersion) return;
+    renderSelectedProfile(`<div class="error">${escapeHtml(error.message)}</div><div class="actions">
+      <button type="button" class="secondary" data-action="refresh-profile">Попробовать ещё раз</button></div>`);
+  }
+}
+
+function renderProfileSettings() {
+  const meetings = profileSettings.zoom_meeting_ids.map(id => `<li><span>Конференция ${escapeHtml(id)}</span>
+    <button type="button" class="ghost" data-action="detach-zoom" data-meeting-id="${escapeHtml(id)}">Отвязать</button></li>`);
+  const rows = profileSettings.students.map(student => {
+    const url = profileInvites.get(student.id);
+    const action = url ? `<button type="button" class="secondary" data-action="copy-profile-invite"
+        data-student-id="${student.id}">Копировать ссылку</button>`
+      : `<button type="button" class="secondary" data-action="renew-profile-invite"
+        data-student-id="${student.id}">Создать приглашение</button>`;
+    return `<li class="invite-row"><div><strong>${escapeHtml(student.name)}</strong>
+      <span class="invite-caption">${student.telegram_connected ? 'Подключён к Telegram' : 'Ещё не подключён'}</span></div>
+      ${student.telegram_connected ? '' : action}${url && !student.telegram_connected ? `<code>${escapeHtml(url)}</code>` : ''}</li>`;
+  });
+  return `<div class="student-tab-content"><h2>Zoom</h2>
+    <p class="lead">${profileSettings.zoom_connected ? 'Аккаунт Zoom подключён.' : 'Подключите аккаунт Zoom для разбора записей.'}</p>
+    ${profileSettings.zoom_connected ? '' : `<div class="actions">
+      <button type="button" class="secondary" data-action="connect-zoom">Подключить Zoom</button>
+      <button type="button" class="ghost" data-action="refresh-profile">Обновить статус</button></div>`}
+    ${meetings.length ? `<ul class="meeting-list">${meetings.join('')}</ul>` : '<p class="lead">Конференции пока не привязаны.</p>'}
+    <form id="profile-zoom-form"><label for="profile-zoom-link">Ссылка на конференцию</label>
+      <input id="profile-zoom-link" name="zoom_link" placeholder="https://zoom.us/j/…" inputmode="url" maxlength="2048" required>
+      <div class="actions"><button type="submit" class="primary">Привязать Zoom</button></div></form>
+    <p class="review-status" id="profile-settings-status" role="status"></p>
+    <h3>Доступ учеников</h3>${rows.length ? `<ul class="invite-links">${rows.join('')}</ul>` : '<p>Здесь появятся ученики.</p>'}</div>`;
+}
+
+function profileSettingsNotice(text) {
+  const status = document.getElementById('profile-settings-status');
+  if (status) status.textContent = text;
+}
+
+detailEl.addEventListener('submit', async event => {
+  const form = event.target;
+  if (form.id !== 'profile-zoom-form') return;
+  event.preventDefault();
+  const request = profileRequestVersion;
+  const button = form.querySelector('button');
+  const meetingUrl = form.elements.zoom_link.value.trim();
+  button.disabled = true;
+  try {
+    const data = await api(`${profileApi}/${selectedProfile.id}/zoom`, {
+      method: 'PUT', body: JSON.stringify({ meeting_url: meetingUrl }),
+    });
+    if (request !== profileRequestVersion) return;
+    profileSettings = data;
+    renderSelectedProfile();
+    profileSettingsNotice('Конференция привязана.');
+  } catch (error) {
+    if (request === profileRequestVersion) profileSettingsNotice(error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+async function handleProfileSettingsAction(button) {
+  const action = button.dataset.action;
+  if (action === 'refresh-profile') return loadProfileTab();
+  if (!['connect-zoom', 'detach-zoom', 'renew-profile-invite', 'copy-profile-invite'].includes(action)) return;
+  const request = profileRequestVersion;
+  const profileId = selectedProfile.id;
+  const studentId = Number(button.dataset.studentId);
+  button.disabled = true;
+  try {
+    if (action === 'connect-zoom') {
+      const { authorization_url: url } = await api(`${profileApi}/zoom-connect`, { method: 'POST' });
+      if (request !== profileRequestVersion) return;
+      if (tg?.openLink) tg.openLink(url);
+      else window.location.assign(url);
+      return;
+    }
+    if (action === 'detach-zoom') {
+      if (!confirm('Отвязать конференцию от этого профиля?')) return;
+      const data = await api(`${profileApi}/${profileId}/zoom/${encodeURIComponent(button.dataset.meetingId)}`, {
+        method: 'DELETE',
+      });
+      if (request !== profileRequestVersion) return;
+      profileSettings = data;
+      renderSelectedProfile();
+      profileSettingsNotice('Конференция отвязана.');
+      return;
+    }
+    if (action === 'renew-profile-invite') {
+      const { invite_link: url } = await api(`${profileApi}/${profileId}/students/${studentId}/invite`, { method: 'POST' });
+      profileInvites.set(studentId, url);
+      if (request !== profileRequestVersion) return;
+      renderSelectedProfile();
+      profileSettingsNotice('Новое приглашение готово. Отправьте его ученику.');
+      return;
+    }
+    await navigator.clipboard.writeText(profileInvites.get(studentId));
+    if (request === profileRequestVersion) profileSettingsNotice('Ссылка скопирована.');
+  } catch (error) {
+    if (request === profileRequestVersion) profileSettingsNotice(action === 'copy-profile-invite'
+      ? 'Выделите ссылку под именем ученика и скопируйте её.' : error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function vocabularyNotice(cardId, message) {
+  const edits = vocabularyEdits.get(cardId);
+  if (edits) edits.notice = message;
+  const status = detailEl.querySelector(`[data-card-id="${cardId}"] [data-card-save-status]`);
+  if (status) status.textContent = message;
+}
+
+function queueVocabularyEdit(cardEl) {
+  const cardId = Number(cardEl.dataset.cardId);
+  const edits = vocabularyEdits.get(cardId) || { version: 0, pending: null };
+  edits.data = payloadFromCard(cardEl);
+  edits.version += 1;
+  vocabularyEdits.set(cardId, edits);
+  draftCards = draftCards.map(card => card.id === cardId ? { ...card, ...edits.data } : card);
+  vocabularyNotice(cardId, 'Есть несохранённые правки');
+  updateClosingConfirmation();
+  clearTimeout(edits.timer);
+  edits.timer = setTimeout(() => saveVocabularyEdit(cardId).catch(error => vocabularyNotice(cardId, error.message)), 700);
+}
+
+async function saveVocabularyEdit(cardId) {
+  const edits = vocabularyEdits.get(cardId);
+  if (!edits) return;
+  clearTimeout(edits.timer);
+  while (edits.pending) await edits.pending;
+  if (vocabularyEdits.get(cardId) !== edits) return;
+  const version = edits.version;
+  if (!edits.data.term.trim() || !edits.data.translation_ru.trim()) throw new Error('В карточке нужны слово и перевод.');
+  vocabularyNotice(cardId, 'Сохраняю…');
+  edits.pending = api(`/api/teacher/cards/${cardId}`, { method: 'PATCH', body: JSON.stringify(edits.data) });
+  try {
+    await edits.pending;
+    if (edits.version === version) {
+      vocabularyNotice(cardId, 'Сохранено');
+      vocabularyEdits.delete(cardId);
+    }
+  } finally {
+    edits.pending = null;
+    updateClosingConfirmation();
+  }
+}
+
+const requestedLesson = new URLSearchParams(window.location.search).get('lesson');
+if (requestedLesson && /^[1-9]\d*$/.test(requestedLesson) && Number.isSafeInteger(Number(requestedLesson))) {
+  openLesson(Number(requestedLesson));
+} else {
+  loadProfiles();
+}

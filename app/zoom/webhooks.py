@@ -1,6 +1,8 @@
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Lesson
@@ -50,6 +52,7 @@ class ZoomWebhookService:
         subscription = self.zoom_meeting_subscriptions.active_for_user_and_meeting(
             user_id=teacher_user_id,
             meeting_id=meeting_id,
+            lock=True,
         )
         if subscription is None:
             self.events.create(
@@ -60,29 +63,54 @@ class ZoomWebhookService:
             self.session.commit()
             return RecordingCompletedResult(status="ignored_unsubscribed_meeting")
 
-        transcript_download_url = self._transcript_download_url(meeting)
-        if transcript_download_url is None:
-            self.events.create(
-                event_id=event_id,
-                event_type=event_type,
-                status="ignored_no_transcript",
-            )
+        meeting_uuid = str(meeting.get("uuid") or "")
+        if not meeting_uuid:
+            self.events.create(event_id=event_id, event_type=event_type, status="ignored_no_meeting")
             self.session.commit()
-            return RecordingCompletedResult(status="ignored_no_transcript")
+            return RecordingCompletedResult(status="ignored_no_meeting")
 
-        download_token = self._download_token(event_payload, meeting)
-        lesson = Lesson(
-            teacher_user_id=teacher_user_id,
-            learning_profile_id=subscription.learning_profile_id,
-            meeting_id=meeting_id,
-            meeting_uuid=str(meeting.get("uuid") or ""),
-            transcript_download_url=transcript_download_url,
-            processing_status="pending",
-        )
-        self.session.add(lesson)
-        self.events.create(event_id=event_id, event_type=event_type, status="accepted")
+        # The subscription row also serializes distinct webhook events for this meeting.
+        if self.events.get(event_id) is not None:
+            return RecordingCompletedResult(status="already_processed")
+        lesson = self.session.scalar(select(Lesson).where(Lesson.meeting_uuid == meeting_uuid).with_for_update())
+        transcript_download_url = self._transcript_download_url(meeting)
+        if lesson is not None and (
+            lesson.teacher_user_id != teacher_user_id
+            or lesson.processing_status != "waiting_transcript"
+            or not transcript_download_url
+        ):
+            self.events.create(event_id=event_id, event_type=event_type, status="already_processed")
+            self.session.commit()
+            return RecordingCompletedResult(status="already_processed")
+
+        if lesson is None:
+            lesson = Lesson(
+                teacher_user_id=teacher_user_id,
+                learning_profile_id=subscription.learning_profile_id,
+                meeting_id=meeting_id,
+                meeting_uuid=meeting_uuid,
+            )
+            self.session.add(lesson)
+        lesson.started_at = lesson.started_at or self._started_at(meeting)
+        lesson.transcript_download_url = transcript_download_url
+        lesson.processing_status = "pending" if transcript_download_url else "waiting_transcript"
+        lesson.processing_error = None
+        outcome = "accepted" if transcript_download_url else "waiting_transcript"
+        self.events.create(event_id=event_id, event_type=event_type, status=outcome)
         self.session.commit()
-        return RecordingCompletedResult(status="accepted", lesson=lesson, download_token=download_token)
+        return RecordingCompletedResult(
+            status=outcome, lesson=lesson, download_token=self._download_token(event_payload, meeting),
+        )
+
+    @staticmethod
+    def _started_at(meeting: dict[str, Any]) -> datetime | None:
+        value = meeting.get("start_time")
+        if not isinstance(value, str):
+            return None
+        try:
+            return datetime.fromisoformat(value)
+        except ValueError:
+            return None
 
     def _event_id(self, payload: dict[str, Any]) -> str:
         event = payload.get("event", "unknown")

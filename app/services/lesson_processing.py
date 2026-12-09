@@ -9,6 +9,7 @@ from app.models import Lesson, VocabularyCard
 from app.repositories.zoom_tokens import ZoomTokenRepository
 from app.telegram.messages import TEACHER_LESSON_READY_TEXT_TEMPLATE, TEACHER_LESSON_READY_WEBAPP_TEXT
 from app.telegram.notifier import TelegramBotNotifier, TelegramNotifierProtocol
+from app.telegram.webapp_links import teacher_lesson_url
 from app.zoom.oauth import ZoomOAuthClient, ZoomOAuthClientProtocol
 from app.zoom.transcripts import TranscriptClientProtocol, ZoomTranscriptClient
 
@@ -53,8 +54,8 @@ class LessonProcessingService:
             await self._notifier().send_webapp_button(
                 lesson.teacher.telegram_user_id,
                 TEACHER_LESSON_READY_WEBAPP_TEXT,
-                "Открыть На проверку",
-                "https://englishtutorai.ru/teacher/cards",
+                "Проверить урок",
+                teacher_lesson_url(lesson.id),
             )
             if self.settings.telegram_admin_id is not None:
                 await self._notifier().send_message(

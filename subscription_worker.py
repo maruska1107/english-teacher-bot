@@ -22,7 +22,9 @@ from app.core.config import get_settings
 from app.db.session import SessionLocal
 from app.models import Lesson, ZoomToken
 from app.schemas.analysis import LessonAnalysisResult
+from app.telegram.messages import TEACHER_LESSON_READY_WEBAPP_TEXT
 from app.telegram.notifier import TelegramBotNotifier
+from app.telegram.webapp_links import teacher_lesson_url
 
 LOGGER = logging.getLogger('subscription-worker')
 
@@ -190,6 +192,14 @@ class Processor:
         report = 'Отчёт по уроку готов\n\n' + lesson.analysis.teacher_report
         for chunk in split_message(report):
             await self.notifier.send_message(lesson.teacher.telegram_user_id, chunk)
+        if lesson.learning_profile_id is not None:
+            try:
+                await self.notifier.send_webapp_button(
+                    lesson.teacher.telegram_user_id, TEACHER_LESSON_READY_WEBAPP_TEXT,
+                    'Проверить урок', teacher_lesson_url(lesson.id),
+                )
+            except Exception:
+                LOGGER.warning('Review button could not be delivered for lesson %s', lesson.id)
         admin = self.settings.telegram_admin_id
         if admin and admin != lesson.teacher.telegram_user_id:
             try:

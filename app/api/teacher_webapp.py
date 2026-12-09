@@ -1,8 +1,14 @@
 # ruff: noqa: E501
+from pathlib import Path
+
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
 router = APIRouter()
+
+STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
+LESSON_SCRIPT = (STATIC_DIR / "teacher_lessons.js").read_text(encoding="utf-8")
+PROFILE_SCRIPT = (STATIC_DIR / "teacher_profiles.js").read_text(encoding="utf-8")
 
 STYLE = """
 :root {
@@ -149,6 +155,20 @@ textarea { min-height: 86px; resize: vertical; }
 .help-item p { color: var(--muted); font-size: 14px; margin: 0; line-height: 1.6; }
 .help-link { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 47px; border-radius: 12px;
   padding: 12px; text-decoration: none; background: var(--primary-soft); color: var(--primary-soft-text); font-size: 14px; font-weight: 600; }
+.lesson-row .profile-info strong, .lesson-row .profile-info span { display: block; overflow-wrap: anywhere; }
+.lesson-row > .badge { flex-shrink: 0; max-width: 46%; }
+.lesson-help { margin-bottom: 16px; }
+.review-status { margin-top: 12px; color: var(--muted); font-size: 14px; }
+.review-status:empty { display: none; }
+.recipient-list, .meeting-list { padding: 0; list-style: none; margin: 0; }
+.recipient-list li, .meeting-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  border-bottom: 1px solid var(--border); padding: 9px 0; overflow-wrap: anywhere; }
+.recipient-list li:last-child, .meeting-list li:last-child { border-bottom: none; }
+.recipient-list .badge { flex-shrink: 0; }
+.multiline { white-space: pre-wrap; }
+.profile-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.profile-tabs > button { min-height: 44px; }
+@media (max-width: 440px) { .profile-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 640px) {
   .app-header { padding-top: 30px; padding-bottom: 35px; }
   .page { padding-left: 28px; padding-right: 28px; }
@@ -172,7 +192,6 @@ const detailEl = document.getElementById("profile-detail");
 const reviewsEl = document.getElementById("lesson-reviews");
 
 let profiles = [];
-let lessonReviews = [];
 let activeMainSection = "profiles";
 let selectedProfile = null;
 let selectedStudentTab = "cards";
@@ -187,6 +206,8 @@ let profileDraft = { name: "", members: "" };
 let profileSearch = "";
 let mainRequestVersion = 0;
 let createdProfileInvites = [];
+let profileRequestVersion = 0;
+const vocabularyEdits = new Map();
 const imageOptionsState = new Map();
 let imageOptionsRequestGeneration = 0;
 
@@ -213,6 +234,7 @@ function escapeHtml(value) {
 function setActiveMainSection(section) {
   activeMainSection = section;
   mainRequestVersion += 1;
+  profileRequestVersion += 1;
   setStatus("");
   selectedProfile = null;
   cancelAllImageOptionsRequests();
@@ -233,9 +255,9 @@ function renderHelp() {
       <div class="help-item"><span class="help-icon">${icon("users")}</span><div><h3>Добавьте ученика или группу</h3>
         <p>Откройте раздел «Ученики», нажмите «Добавить» и отправьте ученику его личную ссылку.</p></div></div>
       <div class="help-item"><span class="help-icon">${icon("book")}</span><div><h3>Подключите уроки</h3>
-        <p>Подключите Zoom и добавьте конференцию через меню бота. Для анализа нужны облачная запись и расшифровка.</p></div></div>
+        <p>Откройте настройки ученика, подключите Zoom и сохраните ссылку на его конференцию. Для анализа нужны облачная запись и расшифровка.</p></div></div>
       <div class="help-item"><span class="help-icon">${icon("check")}</span><div><h3>Проверьте и отправьте</h3>
-        <p>После урока откройте «Проверка», проверьте домашку и слова. Ученику они станут доступны после отправки.</p></div></div>
+        <p>После занятия откройте нужный разбор в разделе «Уроки». Проверьте домашку и слова перед отправкой.</p></div></div>
       <a class="help-link" href="https://t.me/EnglishTutorHelperAIBot" target="_blank" rel="noopener noreferrer">Открыть Telegram-бота</a>
     </section>`;
 }
@@ -255,8 +277,10 @@ async function api(path, options = {}) {
     headers: { ...headers(), ...(options.headers || {}) },
   });
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(`${response.status}: ${text}`);
+    const body = await response.json().catch(() => ({}));
+    const unavailable = response.status === 401 || response.status === 403;
+    throw new Error(unavailable ? "Откройте кабинет заново через Telegram."
+      : typeof body.detail === "string" ? body.detail : "Не удалось выполнить действие. Попробуйте ещё раз.");
   }
   if (response.status === 204) return {};
   return response.json();
@@ -293,7 +317,7 @@ function profileTypeLabel(profile) {
 
 function profileTemplate(profile) {
   const initials = profile.name.trim().split(" ").filter(Boolean).slice(0, 2).map((part) => part[0] || "").join("").toUpperCase();
-  return `<button type="button" class="profile-card" data-profile-id="${profile.id}" aria-label="Открыть ученика">
+  return `<button type="button" class="profile-card" data-profile-id="${profile.id}" aria-label="Открыть профиль ${escapeHtml(profile.name)}">
       <span class="profile-avatar" aria-hidden="true">${escapeHtml(initials)}</span>
       <span class="profile-info"><h2>${escapeHtml(profile.name)}</h2>
       <span>${profileTypeLabel(profile)} · Карточки и задания</span></span>${icon("chevron")}
@@ -368,108 +392,16 @@ function reviewCardTemplate(card) {
   return `
     <article class="card review-card" data-review-card-id="${card.id}">
       ${cardImageTemplate(card)}
-      <label>Слово / фраза</label>
-      <input name="term" value="${escapeHtml(card.term)}">
-      <label>Перевод</label>
-      <input name="translation_ru" value="${escapeHtml(card.translation_ru)}">
-      <label>Пример</label>
-      <textarea name="example_sentence">${escapeHtml(card.example_sentence || "")}</textarea>
+      <label for="review-term-${card.id}">Слово / фраза</label>
+      <input id="review-term-${card.id}" name="term" value="${escapeHtml(card.term)}">
+      <label for="review-translation-${card.id}">Перевод</label>
+      <input id="review-translation-${card.id}" name="translation_ru" value="${escapeHtml(card.translation_ru)}">
+      <label for="review-example-${card.id}">Пример</label>
+      <textarea id="review-example-${card.id}" name="example_sentence">${escapeHtml(card.example_sentence || "")}</textarea>
       <div class="actions">
         <button type="button" class="danger" data-action="delete-review-card">Удалить</button>
       </div>
     </article>`;
-}
-
-function reviewTemplate(review) {
-  const cards = review.cards || [];
-  const cardsHtml = cards.length
-    ? cards.map(reviewCardTemplate).join("")
-    : '<div class="empty">Новых карточек для этого урока нет.</div>';
-  const homework = (review.homework_items || []).length
-    ? `<ul>${review.homework_items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`
-    : '<p class="readonly-line">Домашка не указана.</p>';
-  return `
-    <article class="panel" data-lesson-id="${review.lesson_id}">
-      <h2>✨ Урок с ${escapeHtml(review.student_name)} готов</h2>
-      <p class="readonly-line">${escapeHtml(review.lesson_date_label)}</p>
-      <p>${escapeHtml(review.summary_text)}</p>
-      <h3>📝 Домашка</h3>
-      ${homework}
-      <h3>🧠 Новые карточки: ${cards.length}</h3>
-      <p class="lead">Проверьте карточки здесь. Ученику они станут видны после отправки всего урока.</p>
-      <div class="review-cards">${cardsHtml}</div>
-      <div class="actions">
-        <button type="button" class="primary" data-action="confirm-review">Подтвердить и отправить всё</button>
-      </div>
-    </article>`;
-}
-
-function renderLessonReviews() {
-  profilesEl.classList.add("hidden");
-  detailEl.classList.add("hidden");
-  reviewsEl.classList.remove("hidden");
-  const heading = sectionHeading("На проверку", "Итоги уроков, домашка и новые слова");
-  reviewsEl.innerHTML = heading + (lessonReviews.length
-    ? lessonReviews.map(reviewTemplate).join("")
-    : emptyState("Всё проверено", "Новые итоги появятся здесь после обработки урока. Проверьте их и отправьте ученику.", "", "check"));
-}
-
-async function loadLessonReviews() {
-  if (!initData) {
-    reviewsEl.innerHTML = '<div class="error">Откройте эту страницу внутри Telegram WebApp.</div>';
-    setStatus("Откройте кабинет через кнопку в Telegram-боте");
-    return;
-  }
-  setActiveMainSection("reviews");
-  const requestVersion = mainRequestVersion;
-  setStatus("Загружаю уроки на проверку...");
-  try {
-    const data = await api("/api/teacher/lesson-reviews");
-    if (requestVersion !== mainRequestVersion) return;
-    lessonReviews = data.reviews || [];
-    renderLessonReviews();
-    setStatus("");
-  } catch (error) {
-    reviewsEl.innerHTML = `<div class="error">Ошибка загрузки: ${escapeHtml(error.message)}</div>`;
-    setStatus("Ошибка");
-  }
-}
-
-async function saveReviewCardEdits(cardEl) {
-  const cardId = cardEl.dataset.reviewCardId;
-  await api(`/api/teacher/lesson-reviews/cards/${cardId}`, {
-    method: "PATCH",
-    body: JSON.stringify({
-      term: cardEl.querySelector('[name="term"]').value,
-      translation_ru: cardEl.querySelector('[name="translation_ru"]').value,
-      example_sentence: cardEl.querySelector('[name="example_sentence"]').value,
-    }),
-  });
-}
-
-async function saveReviewCardsForLesson(lessonEl) {
-  const cardEls = Array.from(lessonEl.querySelectorAll("[data-review-card-id]"));
-  await Promise.all(cardEls.map(saveReviewCardEdits));
-}
-
-async function deleteReviewCard(cardId) {
-  if (!confirm("Удалить эту карточку из урока?")) return;
-  await api(`/api/teacher/lesson-reviews/cards/${cardId}`, { method: "DELETE" });
-  await loadLessonReviews();
-  setStatus("Карточка удалена из урока");
-}
-
-async function confirmLessonReview(lessonId, button) {
-  button.disabled = true;
-  try {
-    await saveReviewCardsForLesson(button.closest("[data-lesson-id]"));
-    await api(`/api/teacher/lesson-reviews/${lessonId}/confirm`, { method: "POST" });
-    setStatus("Домашка и карточки отправлены ученику");
-    await loadLessonReviews();
-  } catch (error) {
-    button.disabled = false;
-    setStatus(`Ошибка: ${error.message}`);
-  }
 }
 
 async function loadProfiles() {
@@ -536,27 +468,30 @@ async function createLearningProfile(button) {
   }
 }
 
-async function openProfile(profileId) {
+async function openProfile(profileId, tab = "cards") {
   cancelAllImageOptionsRequests();
   selectedProfile = profiles.find((profile) => profile.id === Number(profileId));
   if (!selectedProfile) return;
   currentTab = "draft";
-  selectedStudentTab = "cards";
+  addFormOpen = false;
+  selectedStudentTab = tab;
   selectedHomeworkItems = [];
+  profileRequestVersion += 1;
   profilesEl.classList.add("hidden");
   detailEl.classList.remove("hidden");
-  await loadProfileCards();
+  await loadProfileTab();
 }
 
 async function loadProfileCards() {
   if (!selectedProfile) return;
-  setStatus(`Загружаю карточки: ${selectedProfile.name}`);
+  const request = profileRequestVersion;
   const query = `profile_id=${selectedProfile.id}`;
   const [draftData, publishedData] = await Promise.all([
     api(`/api/teacher/cards?${query}&status=draft`),
     api(`/api/teacher/cards?${query}&status=published`),
   ]);
-  draftCards = draftData.cards || [];
+  if (request !== profileRequestVersion) return;
+  draftCards = (draftData.cards || []).map(card => ({ ...card, ...vocabularyEdits.get(card.id)?.data }));
   publishedCards = publishedData.cards || [];
   cancelAllImageOptionsRequests();
   renderSelectedProfile();
@@ -565,17 +500,11 @@ async function loadProfileCards() {
 
 async function loadSelectedHomework() {
   if (!selectedProfile) return;
-  setStatus(`Загружаю домашку: ${selectedProfile.name}`);
-  try {
-    const data = await api(`/api/teacher/homework?profile_id=${selectedProfile.id}`);
-    selectedHomeworkItems = data.items || [];
-    renderSelectedProfile();
-    setStatus("");
-  } catch (error) {
-    selectedHomeworkItems = [];
-    renderSelectedProfile();
-    setStatus(`Ошибка: ${error.message}`);
-  }
+  const request = profileRequestVersion;
+  const data = await api(`/api/teacher/homework?profile_id=${selectedProfile.id}`);
+  if (request !== profileRequestVersion) return;
+  selectedHomeworkItems = data.items || [];
+  renderSelectedProfile();
 }
 
 function imageAttributionTemplate(card) {
@@ -645,6 +574,7 @@ function editableCardTemplate(card) {
       <input name="translation_ru" value="${escapeHtml(card.translation_ru)}">
       <label>Пример</label>
       <textarea name="example_sentence">${escapeHtml(card.example_sentence)}</textarea>
+      <p class="review-status" data-card-save-status role="status">${escapeHtml(vocabularyEdits.get(card.id)?.notice)}</p>
       <div class="actions">
         <button type="button" class="secondary" data-action="toggle-images" ${imageBusy ? "disabled" : ""}>
           ${imageState?.open ? "Скрыть варианты" : "Заменить картинку"}
@@ -759,7 +689,7 @@ function renderLessonsTab() {
   return `
     <div class="student-tab-content">
       <h2>Уроки</h2>
-      <p class="lead">Скоро здесь будет история уроков ученика. Сейчас последние итоги смотрите во вкладке Домашка.</p>
+      ${lessonListTemplate(profileLessons)}
     </div>`;
 }
 
@@ -793,32 +723,27 @@ function renderCardsTab() {
     </div>`;
 }
 
-function renderSelectedProfile() {
-  const content = selectedStudentTab === "homework"
-    ? renderHomeworkTab()
-    : selectedStudentTab === "lessons"
-      ? renderLessonsTab()
-      : renderCardsTab();
+function renderSelectedProfile(message = "") {
+  if (!selectedProfile) return;
+  const content = message || {
+    homework: renderHomeworkTab, lessons: renderLessonsTab, settings: renderProfileSettings, cards: renderCardsTab,
+  }[selectedStudentTab]();
   detailEl.innerHTML = `
     <button type="button" class="back-button" data-action="back-to-profiles">${icon("back")} Все ученики</button>
     <section class="panel student-workspace">
       <h2>${escapeHtml(selectedProfile.name)}</h2>
-      <div class="tabs" aria-label="Разделы ученика">
+      <div class="tabs profile-tabs" aria-label="Разделы ученика">
         <button type="button" class="${studentTabClass("cards")}" data-student-tab="cards">Карточки</button>
         <button type="button" class="${studentTabClass("homework")}" data-student-tab="homework">Домашка</button>
+        <button type="button" class="${studentTabClass("lessons")}" data-student-tab="lessons">Уроки</button>
+        <button type="button" class="${studentTabClass("settings")}" data-student-tab="settings">Настройки</button>
       </div>
       ${content}
     </section>`;
 }
 
 async function saveAllDraftCardEdits() {
-  const cardEls = Array.from(detailEl.querySelectorAll("[data-card-id]"));
-  await Promise.all(
-    cardEls.map((cardEl) => api(`/api/teacher/cards/${cardEl.dataset.cardId}`, {
-      method: "PATCH",
-      body: JSON.stringify(payloadFromCard(cardEl)),
-    }))
-  );
+  await Promise.all(draftCards.map(card => saveVocabularyEdit(card.id)));
 }
 
 async function refreshProfilesAndSelectedCardCounts() {
@@ -831,13 +756,16 @@ async function refreshProfilesAndSelectedCardCounts() {
 
 async function publishAllDraftCards(button) {
   if (!selectedProfile || !draftCards.length) return;
+  const profileId = selectedProfile.id;
+  const request = profileRequestVersion;
   button.disabled = true;
   try {
     await saveAllDraftCardEdits();
     const result = await api("/api/teacher/cards/publish-batch", {
       method: "POST",
-      body: JSON.stringify({ learning_profile_id: selectedProfile.id }),
+      body: JSON.stringify({ learning_profile_id: profileId }),
     });
+    if (request !== profileRequestVersion) return;
     await refreshProfilesAndSelectedCardCounts();
     await loadProfileCards();
     setStatus(`Опубликовано: ${result.published_count}`);
@@ -850,7 +778,16 @@ async function publishAllDraftCards(button) {
 
 async function deleteCard(cardId) {
   if (!confirm("Удалить эту карточку?")) return;
+  const request = profileRequestVersion;
+  const edits = vocabularyEdits.get(Number(cardId));
+  if (edits) {
+    clearTimeout(edits.timer);
+    if (edits.pending) await edits.pending.catch(() => {});
+  }
   await api(`/api/teacher/cards/${cardId}`, { method: "DELETE" });
+  vocabularyEdits.delete(Number(cardId));
+  updateClosingConfirmation();
+  if (request !== profileRequestVersion) return;
   await refreshProfilesAndSelectedCardCounts();
   await loadProfileCards();
   setStatus("Карточка удалена");
@@ -1111,36 +1048,22 @@ topTabsEl.addEventListener("click", async (event) => {
   if (button.dataset.mainSection === "profiles") {
     setActiveMainSection("profiles");
     profileSearch = "";
-    renderProfiles();
+    await loadProfiles();
     return;
   }
   if (button.dataset.mainSection === "reviews") {
-    await loadLessonReviews();
+    await loadLessonHistory();
     return;
   }
   renderHelp();
-});
-
-reviewsEl.addEventListener("click", async (event) => {
-  const button = event.target.closest("button[data-action]");
-  if (!button) return;
-  event.preventDefault();
-  try {
-    if (button.dataset.action === "confirm-review") {
-      await confirmLessonReview(button.closest("[data-lesson-id]").dataset.lessonId, button);
-    }
-    if (button.dataset.action === "delete-review-card") {
-      await deleteReviewCard(button.closest("[data-review-card-id]").dataset.reviewCardId);
-    }
-  } catch (error) {
-    setStatus(`Ошибка: ${error.message}`);
-  }
 });
 
 detailEl.addEventListener("input", (event) => {
   if (event.target.matches("[data-required-manual-card]")) {
     updateCreateCardButton();
   }
+  const draftCard = event.target.closest("[data-card-id]");
+  if (draftCard) queueVocabularyEdit(draftCard);
 });
 
 detailEl.addEventListener("error", (event) => {
@@ -1153,23 +1076,24 @@ detailEl.addEventListener("error", (event) => {
 }, true);
 
 detailEl.addEventListener("click", async (event) => {
-  event.preventDefault();
   const studentTabButtonEl = event.target.closest("button[data-student-tab]");
   if (studentTabButtonEl) {
+    event.preventDefault();
+    profileRequestVersion += 1;
+    cancelAllImageOptionsRequests();
     selectedStudentTab = studentTabButtonEl.dataset.studentTab;
     addFormOpen = false;
-    if (selectedStudentTab === "homework") {
-      await loadSelectedHomework();
-    } else {
-      renderSelectedProfile();
-    }
+    await loadProfileTab();
     return;
   }
+  const lesson = event.target.closest("button[data-open-lesson]");
+  if (lesson) return openLesson(Number(lesson.dataset.openLesson), selectedProfile.id);
   const button = event.target.closest("button[data-action]");
   if (!button) return;
   try {
     if (button.dataset.action === "back-to-profiles") {
       cancelAllImageOptionsRequests();
+      profileRequestVersion += 1;
       selectedProfile = null;
       setStatus("");
       renderProfiles();
@@ -1216,12 +1140,12 @@ detailEl.addEventListener("click", async (event) => {
     if (button.dataset.action === "publish-all") {
       await publishAllDraftCards(button);
     }
+    await handleProfileSettingsAction(button);
   } catch (error) {
     setStatus(`Ошибка: ${error.message}`);
   }
 });
 
-loadProfiles();
 """
 
 
@@ -1248,10 +1172,12 @@ def _page() -> str:
   </main>
   <nav id="top-tabs" class="bottom-nav" aria-label="Разделы преподавателя">
     <button type="button" class="tab-active" data-main-section="profiles" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Ученики</span></button>
-    <button type="button" data-main-section="reviews"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4M9 2h6v4H9zM8 13l3 3 5-6"/></svg><span>Проверка</span></button>
+    <button type="button" data-main-section="reviews"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4M9 2h6v4H9zM8 13l3 3 5-6"/></svg><span>Уроки</span></button>
     <button type="button" data-main-section="help"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.8 9a2.3 2.3 0 0 1 4.4 1c0 1.5-2.2 1.8-2.2 3.3M12 17h.01"/></svg><span>Помощь</span></button>
   </nav>
   <script>{SCRIPT}</script>
+  <script>{LESSON_SCRIPT}</script>
+  <script>{PROFILE_SCRIPT}</script>
 </body>
 </html>"""
 

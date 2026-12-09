@@ -113,6 +113,7 @@ def test_student_can_list_only_published_cards_from_own_profiles():
         "cards": [
             {
                 "id": visible_card.id,
+                "lesson_id": None,
                 "term": "journey",
                 "translation_ru": "путешествие",
                 "example_sentence": "The journey was long.",
@@ -145,6 +146,7 @@ def test_student_card_list_serializes_populated_image_metadata():
     assert response.status_code == 200
     assert response.json()["cards"][0] == {
         "id": visible_card.id,
+        "lesson_id": None,
         "term": "journey",
         "translation_ru": "путешествие",
         "example_sentence": "The journey was long.",
@@ -228,6 +230,7 @@ def test_student_can_list_current_and_previous_homework():
     assert response.json() == {
         "items": [
             {
+                "lesson_id": None,
                 "slot": "current",
                 "lesson_date_label": "После урока 10 августа",
                 "summary_text": "Практиковали Past Simple.",
@@ -237,6 +240,7 @@ def test_student_can_list_current_and_previous_homework():
                 "new_cards_count": 8,
             },
             {
+                "lesson_id": None,
                 "slot": "previous",
                 "lesson_date_label": "После урока 5 августа",
                 "summary_text": "Говорили о путешествиях.",

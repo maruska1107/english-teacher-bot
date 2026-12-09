@@ -31,7 +31,7 @@ class StudentRepository:
             select(Student).where(
                 Student.invite_token_hash == invite_token_hash,
                 Student.invite_status == "active",
-            )
+            ).with_for_update()
         )
 
     def get_by_telegram_user_id(self, telegram_user_id: int) -> Student | None:
