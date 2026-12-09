@@ -27,14 +27,18 @@ class FakeTelegramGateway:
         self.sent_messages: list[tuple[int, str]] = []
         self.markups: list[object] = []
         self.webapp_buttons: list[tuple[int, str, str, str]] = []
+        self.webapp_parse_modes: list[str | None] = []
         self.inline_buttons: list[tuple[int, str, list[tuple[str, str]]]] = []
 
-    async def send_message(self, chat_id: int, text: str, reply_markup=None) -> None:
+    async def send_message(self, chat_id: int, text: str, reply_markup=None, *, parse_mode: str | None = None) -> None:
         self.sent_messages.append((chat_id, text))
         self.markups.append(reply_markup)
 
-    async def send_webapp_button(self, chat_id: int, text: str, button_text: str, webapp_url: str) -> None:
+    async def send_webapp_button(
+        self, chat_id: int, text: str, button_text: str, webapp_url: str, *, parse_mode: str | None = None,
+    ) -> None:
         self.webapp_buttons.append((chat_id, text, button_text, webapp_url))
+        self.webapp_parse_modes.append(parse_mode)
 
     async def send_inline_buttons(self, chat_id: int, text: str, buttons: list[tuple[str, str]]) -> None:
         self.inline_buttons.append((chat_id, text, buttons))
@@ -701,8 +705,11 @@ async def test_demo_lesson_command_sends_one_example_without_creating_lesson_dat
 
     [(chat_id, message, button, url)] = gateway.webapp_buttons
     assert chat_id == 555
-    assert message.startswith("Демо-отчёт по уроку\n")
-    assert "Что повторить\nWhere you went? → Where did you go?" in message
+    assert message.startswith("<b>Демо-отчёт по уроку</b>\n<i>09.12.2026 в 15:00 МСК</i>")
+    assert "<b>Разбор ошибок</b>" in message
+    assert "Where you went? → <b>Where did you go?</b>" in message
+    assert "<i>Для тренировки</i> — Where did you stay?" in message
+    assert gateway.webapp_parse_modes == ["HTML"]
     assert button == "Проверить урок"
     assert url == "https://englishtutorai.ru/teacher/demo"
     assert not gateway.sent_messages

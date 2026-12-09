@@ -98,7 +98,7 @@ async def test_analysis_service_retries_once_after_invalid_json_and_saves_analys
 
 
 def test_short_lesson_report_bounds_the_draft_and_skips_unverified_quotes():
-    transcript = "We was late. They goes by train. Did you went home? He don't drive."
+    transcript = "We was late. They goes by train. Did you went home? He don't drive. We was early. I goed home."
     mistakes = [
         {"quote": quote, "correction": correction, "explanation": "Проверьте форму глагола."}
         for quote, correction in (
@@ -106,22 +106,28 @@ def test_short_lesson_report_bounds_the_draft_and_skips_unverified_quotes():
             ("We was late.", "We were late."),
             ("They goes by train.", "They go by train."),
             ("Did you went home?", "Did you go home?"),
+            ("We was early.", "We were early."),
             ("He don't drive.", "He doesn't drive."),
+            ("I goed home.", "I went home."),
         )
     ]
+    mistakes[1].update(pattern="Was и were", practice="We were there. They were late.")
+    mistakes[4]["pattern"] = "Was и were"
     result = LessonAnalysisResult.model_validate({
-        "summary": "Тренировали прошедшее время. Этот комментарий лишний.",
+        "summary": "Тренировали прошедшее время. Обсуждали поездки. Этот комментарий лишний.",
         "strengths": ["Уточнили время встречи.", "Поддерживали диалог.", "Третье наблюдение."],
         "mistakes": mistakes,
         "homework": [],
     })
     draft = build_lesson_draft(result, transcript)
     report = format_lesson_report(draft)
-    assert draft.summary_text == "Тренировали прошедшее время."
+    assert draft.summary_text == "Тренировали прошедшее время. Обсуждали поездки."
     assert draft.wins_text.splitlines() == ["Уточнили время встречи.", "Поддерживали диалог."]
-    assert draft.focus_text.count(" → ") == 3
-    assert "We flyed" not in report and "He don't" not in report
-    headings = ["Тема", "Что получилось", "Что повторить", "Домашка"]
+    assert draft.focus_text.count(" → ") == 4
+    assert "We flyed" not in report and "We was early" not in report and "I goed" not in report
+    assert "• Was и were" in report
+    assert "Для тренировки — We were there. They were late." in report
+    headings = ["Тема", "Разбор ошибок", "Что получилось", "Домашка"]
     heading_positions = [report.index(heading) for heading in headings]
     assert heading_positions == sorted(heading_positions)
     assert report.endswith("Домашка\nНа уроке не прозвучала.")

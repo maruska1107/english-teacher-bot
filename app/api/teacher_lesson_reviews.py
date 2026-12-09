@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 from starlette.concurrency import run_in_threadpool
 
+from app.analysis.lesson_report import format_lesson_start
 from app.api.student_cards import homework_to_response
 from app.api.teacher_cards import get_current_teacher, get_teacher_profile_or_404
 from app.core.config import Settings, get_settings
@@ -330,12 +331,17 @@ def _publish_lesson_homework(
     published_count = VocabularyCardRepository(session).publish_draft_cards_for_lesson(teacher.id, lesson.id)
     homework_repository = StudentHomeworkRepository(session)
     homework_ids = []
+    lesson_date_label = (
+        format_lesson_start(lesson.started_at)
+        if lesson.started_at is not None
+        else lesson.created_at.strftime("%d.%m.%Y")
+    )
     for student in students:
         homework = homework_repository.publish_current(
             student_id=student.id,
             learning_profile_id=lesson.learning_profile_id,
             lesson_id=lesson.id,
-            lesson_date_label=(lesson.started_at or lesson.created_at).strftime("%d.%m.%Y"),
+            lesson_date_label=lesson_date_label,
             **content.model_dump(),
             new_cards_count=published_count,
         )

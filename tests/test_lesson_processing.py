@@ -100,12 +100,16 @@ class FakeTelegramNotifier:
     def __init__(self) -> None:
         self.messages: list[tuple[int, str]] = []
         self.webapp_buttons: list[tuple[int, str, str, str]] = []
+        self.parse_modes: list[str | None] = []
 
-    async def send_message(self, chat_id: int, text: str) -> None:
+    async def send_message(self, chat_id: int, text: str, *, parse_mode: str | None = None) -> None:
         self.messages.append((chat_id, text))
 
-    async def send_webapp_button(self, chat_id: int, text: str, button_text: str, webapp_url: str) -> None:
+    async def send_webapp_button(
+        self, chat_id: int, text: str, button_text: str, webapp_url: str, *, parse_mode: str | None = None,
+    ) -> None:
         self.webapp_buttons.append((chat_id, text, button_text, webapp_url))
+        self.parse_modes.append(parse_mode)
 
 
 def make_session() -> Session:
@@ -147,6 +151,7 @@ async def test_process_pending_lesson_downloads_transcript_analyzes_and_notifies
         learning_profile_id=profile.id,
         meeting_id="1",
         meeting_uuid="uuid-1",
+        started_at=datetime(2026, 12, 8, 22, 10, tzinfo=UTC),
         transcript_download_url="https://zoom.example/transcript.vtt",
         processing_status="pending",
     )
@@ -168,16 +173,14 @@ async def test_process_pending_lesson_downloads_transcript_analyzes_and_notifies
     assert processed_lesson.transcript_download_url is None
     assert processed_lesson.processing_status == "completed"
     assert processed_lesson.analysis is not None
-    assert notifier.webapp_buttons == [
-        (
-            1001,
-            f"Отчёт по уроку готов\n\n{processed_lesson.analysis.teacher_report}",
-            "Проверить урок",
-            f"https://englishtutorai.ru/teacher/cards?lesson={processed_lesson.id}",
-        )
-    ]
-    assert "Speaking B1\n\nТема\n" in notifier.webapp_buttons[0][1]
-    assert "Домашка\n" in notifier.webapp_buttons[0][1]
+    [(teacher_chat, report, button, url)] = notifier.webapp_buttons
+    assert teacher_chat == 1001
+    assert button == "Проверить урок"
+    assert url == f"https://englishtutorai.ru/teacher/cards?lesson={processed_lesson.id}"
+    assert "<i>09.12.2026 в 01:10 МСК</i>" in report
+    assert "Speaking B1\n\n<b>Тема</b>\n" in report
+    assert "<b>Домашка</b>\n" in report
+    assert notifier.parse_modes == ["HTML"]
     [(admin_chat, admin_report)] = notifier.messages
     assert admin_chat == 9001
     assert "Скопирован отчёт по уроку" in admin_report

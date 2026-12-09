@@ -1,4 +1,4 @@
-PROMPT_VERSION = "lesson-analysis-v5"
+PROMPT_VERSION = "lesson-analysis-v6"
 
 LESSON_ANALYSIS_PROMPT_TEMPLATE = """Analyze this English lesson transcript.
 Return strictly valid JSON and nothing else.
@@ -11,10 +11,13 @@ Addressing rules:
 
 Short lesson report:
 - Use Russian for the topic, observations, explanations, and instructions. Keep English examples in English.
-- In summary, give the topic and what learners practiced in one short sentence. If the topic is unclear, use "".
+- In summary, describe the topic and how learners practiced in one or two short sentences.
+  If the topic is unclear, use "".
+- In mistakes, prioritize recurring error patterns and errors that affect meaning. Include up to four distinct
+  patterns and use the most representative verbatim learner quote for each. Ignore slips caused by the
+  transcription. For each, provide a short Russian pattern title, the corrected phrase, a specific explanation,
+  and one short English model or drill suggestion if useful. Keep group examples anonymous.
 - In strengths, give at most two short, specific observations supported by the lesson. Omit generic praise.
-- In mistakes, give at most three useful points to review. Quote only a learner's words that are clearly
-  audible in the transcript. Give the corrected phrase and one short explanation. In a group, keep examples anonymous.
 - In homework, include only tasks the teacher explicitly assigned to complete after class. Keep the assigned
   details, and leave the list empty if none were assigned. Do not invent a task, link, deadline, or result.
 - Use empty lists for sections without evidence. Do not add a greeting, a closing, or a separate summary for students.
@@ -39,10 +42,16 @@ Vocabulary extraction:
 
 The JSON must match this structure:
 {{
-  "summary": "one short sentence in Russian, or an empty string",
+  "summary": "one or two concise sentences in Russian, or an empty string",
   "strengths": ["short observation based on the transcript"],
   "mistakes": [
-    {{"quote": "original phrase", "correction": "corrected phrase", "explanation": "brief explanation"}}
+    {{
+      "pattern": "short Russian heading for this error pattern",
+      "quote": "original learner phrase",
+      "correction": "corrected phrase",
+      "explanation": "explain why this particular correction is needed",
+      "practice": "one short practice example or suggestion, or null"
+    }}
   ],
   "vocabulary_cards": [
     {{

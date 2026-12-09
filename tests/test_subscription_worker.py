@@ -56,11 +56,11 @@ class Notifier:
     def __init__(self):
         self.messages = []
 
-    async def send_message(self, chat_id, text):
+    async def send_message(self, chat_id, text, *, parse_mode=None):
         self.messages.append((chat_id, text))
 
-    async def send_webapp_button(self, chat_id, text, button_text, url):
-        self.messages.append((chat_id, text, button_text, url))
+    async def send_webapp_button(self, chat_id, text, button_text, url, *, parse_mode=None):
+        self.messages.append((chat_id, text, button_text, url, parse_mode))
 
 
 async def test_subscription_pipeline_saves_result_notifies_owner_once_and_clears_source():
@@ -90,10 +90,10 @@ async def test_teacher_report_has_review_button_on_the_same_message_for_a_linked
 
     assert await tick(session, settings, processor)
 
-    [(chat_id, report, button, url)] = notifier.messages
-    assert (chat_id, button) == (1001, 'Проверить урок')
-    assert report.startswith('Отчёт по уроку готов\n\nSpeaking B1\n\nТема\n')
-    assert report.endswith(lesson.analysis.teacher_report)
+    [(chat_id, report, button, url, parse_mode)] = notifier.messages
+    assert (chat_id, button, parse_mode) == (1001, 'Проверить урок', 'HTML')
+    assert report.startswith('<b>Отчёт по уроку готов</b>\n\nSpeaking B1\n\n<b>Тема</b>\n')
+    assert report.endswith('Пять предложений')
     assert url == f'https://englishtutorai.ru/teacher/cards?lesson={lesson.id}'
 
 
@@ -158,7 +158,7 @@ async def test_notification_retry_reuses_saved_analysis_without_spending_model_u
     session, lesson, settings = fixtures()
 
     class BrokenNotifier:
-        async def send_message(self, chat_id, text):
+        async def send_message(self, chat_id, text, *, parse_mode=None):
             raise httpx.ConnectError('Sensitive details must not appear in persisted errors')
 
     llm = LLM()

@@ -8,8 +8,8 @@ const lessonPhases = {
   legacy: { label: 'Статус не подтверждён', help: 'У этого старого урока нет сохранённого статуса отправки. Перед публикацией проверьте, получали ли ученики это задание.' },
 };
 const reviewFields = [
-  ['summary_text', 'Тема'], ['wins_text', 'Что получилось'],
-  ['focus_text', 'Что повторить'], ['homework_items', 'Домашка'],
+  ['summary_text', 'Тема'], ['focus_text', 'Разбор ошибок'],
+  ['wins_text', 'Что получилось'], ['homework_items', 'Домашка'],
 ];
 const lessonDrafts = new Map();
 let lessonHistory = [];
@@ -173,7 +173,8 @@ function lessonMaterials(record) {
     const body = name === 'homework_items'
       ? `<ul>${value.split('\n').filter(item => item.trim()).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`
       : `<p class="multiline">${escapeHtml(value)}</p>`;
-    return `<section><h3>${label}</h3>${body}</section>`;
+    const heading = name === 'focus_text' ? 'Что повторить' : label;
+    return `<section><h3>${heading}</h3>${body}</section>`;
   }).join('');
   const vocabulary = [...record.cards.values()].map(card => `<li><strong>${escapeHtml(card.term)}</strong> —
     ${escapeHtml(card.translation_ru)}${card.example_sentence ? `<p>${escapeHtml(card.example_sentence)}</p>` : ''}</li>`);
@@ -208,7 +209,8 @@ function renderLesson(record, { preview = false, notice = '' } = {}) {
     return;
   }
   const fields = reviewFields.map(([name, label]) => `<label for="review-${name}">${label}</label>
-    <textarea id="review-${name}" name="${name}" maxlength="12000" data-review-field>${escapeHtml(record.fields[name])}</textarea>`).join('');
+    <textarea id="review-${name}" name="${name}" maxlength="12000" data-review-field
+      ${name === 'focus_text' ? 'rows="9"' : ''}>${escapeHtml(record.fields[name])}</textarea>`).join('');
   const cards = [...record.cards.values()].map(reviewCardTemplate).join('');
   reviewsEl.innerHTML = `${back}${header}${help}${recipientTemplate(lesson)}
     <article data-lesson-id="${lesson.lesson_id}"><div class="panel">${fields}

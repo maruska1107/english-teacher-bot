@@ -12,14 +12,17 @@ def is_silent_telegram_chat(settings: Settings, chat_id: int) -> bool:
 
 class TelegramNotifierProtocol(Protocol):
     async def send_message(
-        self, chat_id: int, text: str, reply_markup: InlineKeyboardMarkup | None = None
+        self, chat_id: int, text: str, reply_markup: InlineKeyboardMarkup | None = None,
+        *, parse_mode: str | None = None,
     ) -> int | None: ...
 
     async def edit_message(
         self, chat_id: int, message_id: int, text: str, reply_markup: InlineKeyboardMarkup,
     ) -> bool: ...
 
-    async def send_webapp_button(self, chat_id: int, text: str, button_text: str, webapp_url: str) -> None: ...
+    async def send_webapp_button(
+        self, chat_id: int, text: str, button_text: str, webapp_url: str, *, parse_mode: str | None = None,
+    ) -> None: ...
 
 
 class TelegramBotNotifier:
@@ -30,13 +33,16 @@ class TelegramBotNotifier:
         self.token = settings.telegram_bot_token.get_secret_value()
 
     async def send_message(
-        self, chat_id: int, text: str, reply_markup: InlineKeyboardMarkup | None = None
+        self, chat_id: int, text: str, reply_markup: InlineKeyboardMarkup | None = None,
+        *, parse_mode: str | None = None,
     ) -> int | None:
         if is_silent_telegram_chat(self.settings, chat_id):
             return None
         payload = {"chat_id": chat_id, "text": text}
         if reply_markup is not None:
             payload["reply_markup"] = reply_markup.to_dict()
+        if parse_mode is not None:
+            payload["parse_mode"] = parse_mode
         async with httpx.AsyncClient(timeout=20) as client:
             response = await client.post(
                 f"https://api.telegram.org/bot{self.token}/sendMessage",
@@ -67,7 +73,9 @@ class TelegramBotNotifier:
             response.raise_for_status()
             return True
 
-    async def send_webapp_button(self, chat_id: int, text: str, button_text: str, webapp_url: str) -> None:
+    async def send_webapp_button(
+        self, chat_id: int, text: str, button_text: str, webapp_url: str, *, parse_mode: str | None = None,
+    ) -> None:
         if is_silent_telegram_chat(self.settings, chat_id):
             return
         async with httpx.AsyncClient(timeout=20) as client:
@@ -76,6 +84,7 @@ class TelegramBotNotifier:
                 json={
                     "chat_id": chat_id,
                     "text": text,
+                    **({"parse_mode": parse_mode} if parse_mode is not None else {}),
                     "reply_markup": {
                         "inline_keyboard": [[{"text": button_text, "web_app": {"url": webapp_url}}]],
                     },

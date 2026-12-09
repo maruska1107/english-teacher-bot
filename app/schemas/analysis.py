@@ -5,6 +5,8 @@ class Mistake(BaseModel):
     quote: str = Field(min_length=1)
     correction: str = Field(min_length=1)
     explanation: str = Field(min_length=1)
+    pattern: str | None = None
+    practice: str | None = None
 
 
 class VocabularyCardCandidate(BaseModel):

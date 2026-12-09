@@ -60,9 +60,13 @@ class TelegramGateway(Protocol):
         chat_id: int,
         text: str,
         reply_markup: InlineKeyboardMarkup | ReplyKeyboardMarkup | None = None,
+        *,
+        parse_mode: str | None = None,
     ) -> None: ...
 
-    async def send_webapp_button(self, chat_id: int, text: str, button_text: str, webapp_url: str) -> None: ...
+    async def send_webapp_button(
+        self, chat_id: int, text: str, button_text: str, webapp_url: str, *, parse_mode: str | None = None,
+    ) -> None: ...
 
     async def send_inline_buttons(self, chat_id: int, text: str, buttons: list[tuple[str, str]]) -> None: ...
 
@@ -346,7 +350,7 @@ class TelegramCommandService:
         if not await self._ensure_allowed_user_or_admin(telegram_user_id, chat_id):
             return
         await self.gateway.send_webapp_button(
-            chat_id, demo_report_text(), "Проверить урок", TEACHER_DEMO_URL,
+            chat_id, demo_report_text(), "Проверить урок", TEACHER_DEMO_URL, parse_mode="HTML",
         )
 
     async def handle_cards(self, telegram_user_id: int, chat_id: int) -> None:

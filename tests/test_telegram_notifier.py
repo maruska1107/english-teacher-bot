@@ -6,6 +6,7 @@ import pytest
 from app.core.config import Settings
 from app.telegram import notifier
 from app.telegram.keyboards import ADD_MEETING_BUTTON, next_step
+from app.telegram.lesson_reports import format_telegram_report
 
 
 @pytest.fixture
@@ -39,6 +40,26 @@ async def test_reports_without_keyboard_keep_their_existing_payload(telegram_req
     gateway = notifier.TelegramBotNotifier(Settings(telegram_bot_token="123:test", silent_telegram_user_ids=""))
     assert await gateway.send_message(1001, "Отчёт") == 1
     assert telegram_requests == [{"chat_id": 1001, "text": "Отчёт"}]
+
+
+async def test_lesson_report_html_escapes_transcript_and_keeps_review_button(telegram_requests):
+    gateway = notifier.TelegramBotNotifier(Settings(telegram_bot_token="123:test"))
+    report = format_telegram_report("Отчёт", "<Speaking> & B1\n\nРазбор ошибок\nI go → I went", None)
+    await gateway.send_webapp_button(
+        1001, report, "Проверить урок", "https://englishtutorai.ru/teacher/cards?lesson=3", parse_mode="HTML",
+    )
+    [payload] = telegram_requests
+    assert payload["parse_mode"] == "HTML"
+    assert "&lt;Speaking&gt; &amp; B1" in payload["text"]
+    assert "<b>Разбор ошибок</b>\nI go → <b>I went</b>" in payload["text"]
+    assert payload["reply_markup"]["inline_keyboard"][0][0]["text"] == "Проверить урок"
+
+
+def test_formatted_report_stays_within_one_message_for_long_unicode_text():
+    report = format_telegram_report("Отчёт", "Тема\n" + "🙂" * 2500, None)
+    visible = report.replace("<b>", "").replace("</b>", "")
+    assert len(visible.encode("utf-16-le")) <= 7000
+    assert visible.endswith("…")
 
 
 async def test_edit_message_targets_the_existing_message(telegram_requests):

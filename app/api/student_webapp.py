@@ -757,8 +757,8 @@ function homeworkCardTemplate(item) {
       <h2>${title}</h2>
       <p class="homework-date">${escapeHtml(item.lesson_date_label)}</p>
       ${summaryBlock}
-      ${winsBlock}
       ${focusBlock}
+      ${winsBlock}
       ${homeworkList || edvibeLink ? `<div class="homework-block"><h3>${iconSvg("homework")} Домашка</h3>
         ${homeworkList}${edvibeLink}</div>` : ""}
       ${cardsButton}

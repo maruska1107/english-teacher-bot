@@ -65,20 +65,25 @@ class BotGateway:
         chat_id: int,
         text: str,
         reply_markup: InlineKeyboardMarkup | ReplyKeyboardMarkup | None = None,
+        *,
+        parse_mode: str | None = None,
     ) -> None:
         if is_silent_telegram_chat(self.settings, chat_id):
             logger.info("Suppressing Telegram bot response for silent user_id=%s", chat_id)
             return
-        await self.context.bot.send_message(chat_id=chat_id, text=text, reply_markup=reply_markup)
+        options = {"parse_mode": parse_mode} if parse_mode is not None else {}
+        await self.context.bot.send_message(chat_id=chat_id, text=text, reply_markup=reply_markup, **options)
 
-    async def send_webapp_button(self, chat_id: int, text: str, button_text: str, webapp_url: str) -> None:
+    async def send_webapp_button(
+        self, chat_id: int, text: str, button_text: str, webapp_url: str, *, parse_mode: str | None = None,
+    ) -> None:
         if is_silent_telegram_chat(self.settings, chat_id):
             logger.info("Suppressing Telegram bot WebApp button for silent user_id=%s", chat_id)
             return
         reply_markup = InlineKeyboardMarkup.from_button(
             InlineKeyboardButton(text=button_text, web_app=WebAppInfo(url=webapp_url))
         )
-        await self.context.bot.send_message(chat_id=chat_id, text=text, reply_markup=reply_markup)
+        await self.send_message(chat_id, text, reply_markup=reply_markup, parse_mode=parse_mode)
 
     async def send_inline_buttons(self, chat_id: int, text: str, buttons: list[tuple[str, str]]) -> None:
         if is_silent_telegram_chat(self.settings, chat_id):
