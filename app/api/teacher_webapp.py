@@ -132,6 +132,12 @@ textarea { min-height: 86px; resize: vertical; }
 .tabs > button { flex: 1; min-width: 0; min-height: 40px; padding: 8px 7px; background: transparent;
   border: 0; border-radius: 9px; color: var(--muted); font-size: 13px; font-weight: 600; }
 .tabs > button.tab-active { background: #fff; color: var(--primary-soft-text); box-shadow: 0 2px 5px rgba(34, 37, 45, 0.07); }
+.lesson-filters { display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(max-content, 1.5fr) minmax(max-content, 1.25fr); }
+.lesson-filters > button { display: flex; align-items: center; justify-content: center; gap: 5px;
+  min-height: 44px; padding: 5px 7px; white-space: nowrap; }
+.lesson-filter-count { min-width: 17px; padding: 1px 4px; border-radius: 6px;
+  background: var(--primary-soft); color: var(--primary-soft-text); font-size: 11px; font-variant-numeric: tabular-nums; }
 .student-workspace { padding: 20px 16px; }
 .student-workspace > h2 { font-size: 22px; }
 .student-tab-content { padding-top: 8px; }
@@ -231,7 +237,32 @@ textarea { min-height: 86px; resize: vertical; }
 .group-overview .group-invite-copy button { background: var(--primary); color: #fff; }
 .group-overview .recipient-list { margin-top: 6px; }
 .group-participant-name { min-width: 0; font-weight: 600; }
-@media (max-width: 440px) { .profile-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 440px) {
+  .page { padding-inline: 16px; }
+  .app-header { gap: 10px; padding-block: 16px 12px; margin-bottom: 16px; }
+  .brand-mark { width: 36px; height: 36px; border-radius: 10px; }
+  .brand-mark .icon { width: 21px; height: 21px; }
+  .brand-name { font-size: 21px; }
+  .brand-caption { margin-top: 2px; }
+  .section-heading { gap: 8px; margin-bottom: 15px; }
+  .section-heading h1 { font-size: 26px; }
+  .section-heading p { margin-top: 4px; font-size: 13px; line-height: 1.35; }
+  .section-add { gap: 4px; padding: 7px 10px; white-space: nowrap; }
+  .section-add .icon { width: 17px; height: 17px; }
+  .search-field { margin-bottom: 12px; }
+  .search-field input { min-height: 44px; padding-block: 9px; }
+  .profile-list { gap: 8px; }
+  .profile-card { gap: 10px; padding: 11px 12px; }
+  .profile-info h2 { margin-bottom: 2px; line-height: 1.25; }
+  .profile-info > span { display: block; line-height: 1.35; }
+  .lesson-row .profile-info strong { line-height: 1.3; }
+  .profile-avatar { width: 38px; height: 38px; border-radius: 12px; font-size: 15px; }
+  .profile-avatar .icon { width: 18px; height: 18px; }
+  .lesson-row > .badge { padding: 3px 6px; font-size: 11px; }
+  .lesson-filters { margin: 12px 0; }
+  .lesson-filters > button { padding-inline: 4px; }
+  .profile-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (min-width: 375px) and (max-width: 440px) {
   .profile-tabs.group-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .profile-tabs.group-tabs > button { padding-inline: 3px; }
@@ -390,15 +421,17 @@ function emptyState(title, text, action = "", symbol = "users") {
 }
 
 function profileTypeLabel(profile) {
-  return profile.profile_type === "group" ? "группа" : "ученик";
+  return profile.profile_type === "group" ? "Группа" : "Ученик";
 }
 
 function profileTemplate(profile) {
-  const initials = profile.name.trim().split(" ").filter(Boolean).slice(0, 2).map((part) => part[0] || "").join("").toUpperCase();
+  const name = profile.name.replace(/^демо\\s*·\\s*/iu, "").replace(/\\s+[ABC][12]\\+?$/iu, "");
+  const words = name.normalize("NFC").match(/\\p{L}[\\p{L}\\p{M}]*/gu) ?? [];
+  const initials = words.slice(0, 2).map(([initial]) => initial).join("").toUpperCase();
   return `<button type="button" class="profile-card" data-profile-id="${profile.id}" aria-label="Открыть профиль ${escapeHtml(profile.name)}">
-      <span class="profile-avatar" aria-hidden="true">${escapeHtml(initials)}</span>
+      <span class="profile-avatar" aria-hidden="true">${initials ? escapeHtml(initials) : icon("users")}</span>
       <span class="profile-info"><h2>${escapeHtml(profile.name)}</h2>
-      <span>${profileTypeLabel(profile)} · Карточки и задания</span></span>${icon("chevron")}
+      <span>${profileTypeLabel(profile)}</span></span>${icon("chevron")}
     </button>`;
 }
 
@@ -477,7 +510,7 @@ function renderProfiles() {
   profilesEl.classList.remove("hidden");
   const addButton = profiles.length && !profileFormOpen
     ? `<button type="button" class="primary section-add" data-action="show-profile-form">${icon("plus")} Добавить</button>` : "";
-  const heading = sectionHeading("Ученики", "Карточки, задания и итоги занятий", addButton);
+  const heading = sectionHeading("Ученики", "Карточки и задания", addButton);
   const search = profiles.length && !profileFormOpen
     ? `<div class="search-field">${icon("search")}<input type="search" name="profile_search"
         aria-label="Найти ученика или группу" placeholder="Найти ученика или группу" value="${escapeHtml(profileSearch)}"></div>` : "";

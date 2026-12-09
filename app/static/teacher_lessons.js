@@ -60,15 +60,17 @@ function lessonHistoryResults() {
 function renderLessonHistory() {
   const pending = lessonHistory.filter(lesson => lesson.status === 'review').length;
   const selected = selectedLessonFilter();
-  const filters = [['all', 'Все'], ['review', `На проверку${pending ? ` · ${pending}` : ''}`], ['sent', 'Отправлены']];
+  const filters = [['all', 'Все'], ['review', 'На проверку'], ['sent', 'Отправлены']];
   const tabs = filters.map(([filter, title]) => `<button type="button" data-lesson-filter="${filter}"
-    class="${filter === selected ? 'tab-active' : ''}" aria-pressed="${filter === selected}">${title}</button>`).join('');
+    class="${filter === selected ? 'tab-active' : ''}" aria-pressed="${filter === selected}">
+    <span>${title}</span>${filter === 'review' && pending ? `<span class="lesson-filter-count">${pending}</span>` : ''}
+    </button>`).join('');
   const refresh = '<button type="button" class="secondary section-add" data-action="refresh-lessons">Обновить</button>';
   const search = lessonHistory.length ? `<div class="search-field">${icon('search')}
     <input type="search" name="lesson_search" aria-label="Поиск по ученику или группе"
-      placeholder="Имя ученика или название группы" value="${escapeHtml(lessonSearch)}" autocomplete="off"></div>` : '';
-  reviewsEl.innerHTML = `${sectionHeading('Уроки', 'Разборы Zoom, задания и история отправки', refresh)}
-    <div class="tabs" aria-label="Статус урока">${tabs}</div>${search}
+      placeholder="Ученик или группа" value="${escapeHtml(lessonSearch)}" autocomplete="off"></div>` : '';
+  reviewsEl.innerHTML = `${sectionHeading('Уроки', 'Разборы Zoom и история', refresh)}
+    <div class="tabs lesson-filters" aria-label="Статус урока">${tabs}</div>${search}
     <div id="lesson-history-results" aria-live="polite">${lessonHistoryResults()}</div>`;
 }
 
