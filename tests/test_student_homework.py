@@ -55,7 +55,7 @@ def test_publish_current_homework_creates_current_snapshot():
     assert repository.current_and_previous(student.id) == [homework]
 
 
-def test_publish_current_homework_shifts_only_current_to_previous_and_discards_older_previous():
+def test_publish_current_homework_rotates_recent_slots_and_preserves_every_older_assignment():
     session = make_session()
     student, profile = seed_student(session)
     repository = StudentHomeworkRepository(session)
@@ -103,3 +103,8 @@ def test_publish_current_homework_shifts_only_current_to_previous_and_discards_o
         ("previous", "Второй урок.", ["middle homework"]),
     ]
     assert len(items) == 2
+    assert [(item.slot, item.summary_text) for item in repository.history(student.id, before_id=None, limit=10)] == [
+        ("current", "Третий урок."),
+        ("previous", "Второй урок."),
+        ("archived", "Первый урок."),
+    ]

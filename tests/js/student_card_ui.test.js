@@ -196,7 +196,9 @@ test('student study cards omit redundant memory instructions', () => {
 test('student webapp exposes homework section and loads homework API', () => {
   assert.ok(studentWebappSource.includes('data-section="homework"'));
   assert.ok(studentWebappSource.includes('Домашка'));
-  assert.ok(studentWebappSource.includes('/api/student/homework'));
+  assert.ok(studentWebappSource.includes('/api/student/homework/history'));
+  assert.ok(studentWebappSource.includes('/api/student/homework/${linkedHomeworkId}'));
+  assert.ok(studentWebappSource.includes('Прошлые уроки'));
   assert.ok(studentWebappSource.includes('Пока домашки нет. После урока преподаватель отправит её сюда.'));
   assert.ok(studentWebappSource.includes('Текущее ДЗ'));
   assert.ok(studentWebappSource.includes('Предыдущее ДЗ'));

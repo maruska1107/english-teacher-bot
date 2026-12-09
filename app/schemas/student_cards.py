@@ -44,3 +44,7 @@ class StudentHomeworkRead(BaseModel):
 
 class StudentHomeworkListResponse(BaseModel):
     items: list[StudentHomeworkRead]
+
+
+class StudentHomeworkHistoryResponse(StudentHomeworkListResponse):
+    next_before_id: int | None = None

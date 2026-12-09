@@ -1,4 +1,4 @@
-from sqlalchemy import case, select
+from sqlalchemy import case, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.models import StudentHomework
@@ -24,7 +24,7 @@ class StudentHomeworkRepository:
     ) -> StudentHomework:
         previous = self._get_slot(student_id, "previous")
         if previous is not None:
-            self.session.delete(previous)
+            previous.slot = "archived"
             self.session.flush()
 
         current = self._get_slot(student_id, "current")
@@ -58,6 +58,30 @@ class StudentHomeworkRepository:
                 .where(StudentHomework.slot.in_(["current", "previous"]))
                 .order_by(slot_order, StudentHomework.updated_at.desc(), StudentHomework.id.desc())
             )
+        )
+
+    def history(
+        self, student_id: int, *, before_id: int | None, limit: int,
+    ) -> list[StudentHomework]:
+        current_first = case((StudentHomework.slot == "current", 1), else_=0)
+        query = select(StudentHomework).where(StudentHomework.student_id == student_id)
+        if before_id is not None:
+            cursor = select(current_first, StudentHomework.created_at, StudentHomework.id).where(
+                StudentHomework.student_id == student_id, StudentHomework.id == before_id,
+            )
+            query = query.where(
+                tuple_(current_first, StudentHomework.created_at, StudentHomework.id) < cursor.scalar_subquery()
+            )
+        return list(self.session.scalars(
+            query.order_by(current_first.desc(), StudentHomework.created_at.desc(), StudentHomework.id.desc())
+            .limit(limit)
+        ))
+
+    def for_student_lesson(self, student_id: int, lesson_id: int) -> StudentHomework | None:
+        return self.session.scalar(
+            select(StudentHomework)
+            .where(StudentHomework.student_id == student_id, StudentHomework.lesson_id == lesson_id)
+            .order_by(StudentHomework.id.desc()).limit(1)
         )
 
     def _get_slot(self, student_id: int, slot: str) -> StudentHomework | None:

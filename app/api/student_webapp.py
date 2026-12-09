@@ -370,6 +370,20 @@ button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   font-weight: 650; text-decoration: none; }
 .edvibe-homework-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .homework-previous { border-top: 1px solid var(--border); }
+
+.homework-history { margin: 24px 0 12px; }
+.homework-history h2 { margin: 0 0 10px; font: 700 24px/1.15 var(--serif); }
+.homework-history-list { display: grid; gap: 8px; }
+.homework-history-list button {
+  display: grid; gap: 4px; width: 100%; padding: 12px 14px; text-align: left;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text);
+  box-shadow: none;
+}
+.homework-history-list button span {
+  overflow: hidden; color: var(--muted); font-size: 13px; font-weight: 400;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.homework-history .actions { justify-content: flex-start; }
 .empty {
   padding: 20px;
   border: 1px solid var(--border);
@@ -438,10 +452,13 @@ const homeworkEl = document.getElementById("homework");
 const navButtons = Array.from(document.querySelectorAll("button[data-section]"));
 
 let allCards = [];
-let homeworkItems = [];
+const homeworkItems = [];
 let homeworkLoaded = false;
 let homeworkRequest = null;
 let homeworkError = false;
+let homeworkMissing = false;
+let nextHomeworkPage = null;
+let selectedHomework = null;
 let cardsLoaded = false;
 let cardsError = false;
 let studyCards = [];
@@ -451,7 +468,9 @@ let currentSection = "homework";
 let currentCardMode = "study";
 let listFilter = "learning";
 let lessonScope = null;
-const openedHomeworkId = Number(new URLSearchParams(window.location.search).get("lesson"));
+const homeworkLessonParam = Number(new URLSearchParams(window.location.search).get("lesson"));
+let linkedHomeworkId = Number.isSafeInteger(homeworkLessonParam) && homeworkLessonParam > 0
+  ? homeworkLessonParam : null;
 
 function setStatus(text) {
   statusEl.textContent = text;
@@ -470,8 +489,10 @@ async function api(path, options = {}) {
     headers: { ...headers(), ...(options.headers || {}) },
   });
   if (!response.ok) {
-    throw new Error(response.status === 401 || response.status === 403
+    const error = new Error(response.status === 401 || response.status === 403
       ? "Откройте кабинет заново через Telegram." : "Не удалось загрузить данные. Попробуйте ещё раз.");
+    error.status = response.status;
+    throw error;
   }
   return response.json();
 }
@@ -702,7 +723,8 @@ function renderCardList() {
 }
 
 function homeworkCardTemplate(item) {
-  const title = item.slot === "current" ? "Текущее ДЗ" : "Предыдущее ДЗ";
+  const title = item.slot === "current" ? "Текущее ДЗ"
+    : item.slot === "previous" ? "Предыдущее ДЗ" : "Домашка к уроку";
   const cardClass = item.slot === "current" ? "homework-card" : "homework-card homework-previous";
   const edvibeUrl = safeHttpsUrl(item.edvibe_url);
   const homeworkList = item.homework_items.length
@@ -729,7 +751,7 @@ function homeworkCardTemplate(item) {
     ? `<div class="homework-block"><h3>${iconSvg("words")} Фокус</h3><p>${escapeHtml(item.focus_text)}</p></div>`
     : "";
   return `
-    <article class="${cardClass}"${lessonId === openedHomeworkId ? ' id="homework-from-notice"' : ''}>
+    <article class="${cardClass}">
       <h2>${title}</h2>
       <p class="homework-date">${escapeHtml(item.lesson_date_label)}</p>
       ${homeworkList ? `<div class="homework-block"><ul class="homework-list">${homeworkList}</ul></div>` : ""}
@@ -741,49 +763,79 @@ function homeworkCardTemplate(item) {
     </article>`;
 }
 
+function homeworkHistoryTemplate() {
+  const current = homeworkItems.find(item => item.slot === "current");
+  const past = homeworkItems.map((item, index) => {
+    if (item.slot === "current") return "";
+    const summary = item.summary_text || item.homework_items[0];
+    return `<button type="button" data-open-homework="${index}">
+      <strong>${escapeHtml(item.lesson_date_label)}</strong>
+      ${summary ? `<span>${escapeHtml(summary)}</span>` : ""}
+    </button>`;
+  }).join("");
+  const more = nextHomeworkPage ? `<div class="actions">
+    <button type="button" class="secondary-button" data-more-homework ${homeworkRequest ? "disabled" : ""}>
+      ${homeworkError ? "Попробовать ещё раз" : "Показать ещё"}</button></div>` : "";
+  const error = homeworkError ? '<p class="error" role="status">Не удалось загрузить ещё задания.</p>' : "";
+  const history = past || more ? `<section class="homework-history">
+    <h2>Прошлые уроки</h2><div class="homework-history-list">${past}</div>${error}${more}</section>` : "";
+  return (current ? homeworkCardTemplate(current) : "") + history;
+}
+
 function renderHomework() {
   hideSections();
   setActiveSection("homework");
   homeworkEl.classList.remove("hidden");
-  if (!homeworkLoaded) {
+  setStatus("");
+  const back = '<button type="button" class="secondary-button" data-all-homework>Все домашние задания</button>';
+  if (selectedHomework) {
+    homeworkEl.innerHTML = back + homeworkCardTemplate(selectedHomework);
+    return;
+  }
+  if (homeworkMissing) {
+    homeworkEl.innerHTML = back + '<div class="empty">Это задание больше недоступно.</div>';
+    return;
+  }
+  if (linkedHomeworkId || !homeworkLoaded) {
     if (homeworkError) {
-      homeworkEl.innerHTML = '<div class="error">Не удалось загрузить домашку.</div>'
-        + '<button type="button" class="secondary-button" data-retry-homework>Попробовать ещё раз</button>';
+      homeworkEl.innerHTML = '<div class="error">Не удалось загрузить домашку.</div><div class="actions">'
+        + '<button type="button" class="secondary-button" data-retry-homework>Попробовать ещё раз</button></div>';
       return;
     }
     homeworkEl.innerHTML = '<div class="status">Загружаю домашку…</div>';
     loadHomework();
     return;
   }
-  if (!homeworkItems.length) {
-    homeworkEl.innerHTML = '<div class="empty">Пока домашки нет. После урока преподаватель отправит её сюда.</div>';
-    setStatus("");
-    return;
-  }
-  homeworkEl.innerHTML = homeworkItems.map(homeworkCardTemplate).join("");
-  setStatus("");
+  homeworkEl.innerHTML = homeworkItems.length ? homeworkHistoryTemplate()
+    : '<div class="empty">Пока домашки нет. После урока преподаватель отправит её сюда.</div>';
 }
 
 async function loadHomework() {
-  if (homeworkRequest) return homeworkRequest;
+  if (homeworkRequest) return;
   if (!initData) {
     homeworkEl.innerHTML = '<div class="error">Откройте домашку через кнопку в Telegram-боте.</div>';
     return;
   }
-  homeworkRequest = api("/api/student/homework");
+  const path = linkedHomeworkId ? `/api/student/homework/${linkedHomeworkId}`
+    : `/api/student/homework/history${nextHomeworkPage ? `?before_id=${nextHomeworkPage}` : ""}`;
+  homeworkError = false;
+  homeworkRequest = api(path);
   try {
     const data = await homeworkRequest;
-    homeworkItems = data.items;
-    homeworkLoaded = true;
-  } catch (_) {
-    homeworkError = true;
+    if (linkedHomeworkId) {
+      selectedHomework = data;
+    } else {
+      homeworkItems.push(...data.items);
+      nextHomeworkPage = data.next_before_id;
+      homeworkLoaded = true;
+    }
+  } catch (error) {
+    homeworkMissing = Boolean(linkedHomeworkId && error.status === 404);
+    homeworkError = !homeworkMissing;
   } finally {
     homeworkRequest = null;
   }
-  if (currentSection === "homework") {
-    renderHomework();
-    document.getElementById("homework-from-notice")?.scrollIntoView();
-  }
+  if (currentSection === "homework") renderHomework();
 }
 
 function cardsLoadingTemplate() {
@@ -913,6 +965,31 @@ homeworkEl.addEventListener("click", (event) => {
   if (event.target.closest("[data-retry-homework]")) {
     homeworkError = false;
     renderHomework();
+    return;
+  }
+  if (event.target.closest("[data-all-homework]")) {
+    if (linkedHomeworkId) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("lesson");
+      window.history.replaceState(null, "", url);
+    }
+    linkedHomeworkId = null;
+    selectedHomework = null;
+    homeworkMissing = false;
+    renderHomework();
+    return;
+  }
+  const more = event.target.closest("[data-more-homework]");
+  if (more) {
+    more.disabled = true;
+    loadHomework();
+    return;
+  }
+  const lesson = event.target.closest("[data-open-homework]");
+  if (lesson) {
+    selectedHomework = homeworkItems[Number(lesson.dataset.openHomework)];
+    renderHomework();
+    homeworkEl.scrollIntoView({ block: "start" });
     return;
   }
   const button = event.target.closest("button[data-homework-lesson]");

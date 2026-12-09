@@ -1,11 +1,11 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_db_session
-from app.models import Student, VocabularyCard
+from app.models import Student, StudentHomework, VocabularyCard
 from app.repositories.student_card_progress import StudentCardProgressRepository
 from app.repositories.student_homework import StudentHomeworkRepository
 from app.repositories.students import StudentRepository
@@ -15,6 +15,7 @@ from app.schemas.student_cards import (
     StudentCardProgressResponse,
     StudentCardProgressUpdate,
     StudentCardRead,
+    StudentHomeworkHistoryResponse,
     StudentHomeworkListResponse,
     StudentHomeworkRead,
 )
@@ -58,7 +59,7 @@ def card_to_response(card: VocabularyCard, progress_status: str) -> StudentCardR
     )
 
 
-def homework_to_response(homework) -> StudentHomeworkRead:
+def homework_to_response(homework: StudentHomework) -> StudentHomeworkRead:
     return StudentHomeworkRead(
         lesson_id=homework.lesson_id,
         slot=homework.slot,
@@ -107,3 +108,29 @@ def list_student_homework(
 ) -> StudentHomeworkListResponse:
     items = StudentHomeworkRepository(session).current_and_previous(student.id)
     return StudentHomeworkListResponse(items=[homework_to_response(item) for item in items])
+
+
+@homework_router.get("/history", response_model=StudentHomeworkHistoryResponse)
+def list_student_homework_history(
+    session: Annotated[Session, Depends(get_db_session)],
+    student: Annotated[Student, Depends(get_current_student)],
+    before_id: Annotated[int | None, Query(gt=0)] = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 15,
+) -> StudentHomeworkHistoryResponse:
+    items = StudentHomeworkRepository(session).history(student.id, before_id=before_id, limit=limit + 1)
+    return StudentHomeworkHistoryResponse(
+        items=[homework_to_response(item) for item in items[:limit]],
+        next_before_id=items[limit - 1].id if len(items) > limit else None,
+    )
+
+
+@homework_router.get("/{lesson_id}", response_model=StudentHomeworkRead)
+def get_student_lesson_homework(
+    lesson_id: Annotated[int, Path(gt=0)],
+    session: Annotated[Session, Depends(get_db_session)],
+    student: Annotated[Student, Depends(get_current_student)],
+) -> StudentHomeworkRead:
+    homework = StudentHomeworkRepository(session).for_student_lesson(student.id, lesson_id)
+    if homework is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Homework not found")
+    return homework_to_response(homework)

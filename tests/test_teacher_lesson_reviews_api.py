@@ -331,7 +331,7 @@ def test_published_lesson_stays_out_of_queue_after_its_homework_rotates_out():
     client = make_client(session)
     headers = {"x-telegram-init-data": signed_init_data(1001)}
     lessons = [first]
-    for number in (2, 3):
+    for number in (2, 3, 4):
         lesson = Lesson(teacher_user_id=teacher.id, learning_profile_id=profile.id, meeting_id=str(number),
                         meeting_uuid=f"lesson-{number}", processing_status="completed")
         lesson.analysis = LessonAnalysis(analysis_json={"homework": [f"Задание {number}"]}, teacher_report="Отчёт",
@@ -339,9 +339,46 @@ def test_published_lesson_stays_out_of_queue_after_its_homework_rotates_out():
         session.add(lesson)
         lessons.append(lesson)
     session.commit()
+    url = "https://edvibe.example/first-homework?class=b1"
+    updated = client.patch(
+        f"/api/teacher/lesson-reviews/{first.id}/draft", headers=headers,
+        json={
+            "summary_text": "Первый урок", "wins_text": "", "focus_text": "", "homework_items": ["Первое задание"],
+            "edvibe_url": url,
+        },
+    )
+    assert updated.status_code == 200
     for lesson in lessons:
         assert client.post(f"/api/teacher/lesson-reviews/{lesson.id}/confirm", headers=headers).status_code == 200
-    assert session.query(StudentHomework).filter_by(lesson_id=first.id).count() == 0
+
+    student_headers = {"x-telegram-init-data": signed_init_data(3003)}
+    page = client.get("/api/student/homework/history?limit=2", headers=student_headers).json()
+    assert [item["lesson_id"] for item in page["items"]] == [lesson.id for lesson in reversed(lessons[-2:])]
+    assert [item["slot"] for item in page["items"]] == ["current", "previous"]
+    assert page["next_before_id"] is not None
+    archived_page = client.get(
+        f"/api/student/homework/history?before_id={page['next_before_id']}", headers=student_headers,
+    ).json()
+    assert archived_page["next_before_id"] is None
+    assert [item["lesson_id"] for item in archived_page["items"]] == [lessons[1].id, first.id]
+    assert {item["slot"] for item in archived_page["items"]} == {"archived"}
+    archived = archived_page["items"][-1]
+    assert archived["lesson_id"] == first.id
+    assert archived["homework_items"] == ["Первое задание"]
+    assert archived["edvibe_url"] == url
+    detail = client.get(f"/api/student/homework/{first.id}", headers=student_headers)
+    assert detail.status_code == 200
+    assert detail.json() == archived
+
+    late_student = Student(teacher_user_id=teacher.id, name="Маша", telegram_user_id=3004, invite_status="used")
+    session.add(late_student)
+    session.flush()
+    session.add(LearningProfileMember(learning_profile_id=profile.id, student_id=late_student.id))
+    session.commit()
+    late_headers = {"x-telegram-init-data": signed_init_data(3004)}
+    assert client.get(f"/api/student/homework/{first.id}", headers=late_headers).status_code == 404
+    assert client.get("/api/student/homework/history", headers=late_headers).json()["items"] == []
+
     assert client.get("/api/teacher/lesson-reviews", headers=headers).json()["reviews"] == []
     history = client.get(
         f"/api/teacher/lesson-reviews/history?profile_id={profile.id}", headers=headers,

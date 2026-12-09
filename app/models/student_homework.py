@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -8,7 +8,13 @@ from app.db.base import Base
 
 class StudentHomework(Base):
     __tablename__ = "student_homework"
-    __table_args__ = (UniqueConstraint("student_id", "slot", name="uq_student_homework_student_slot"),)
+    __table_args__ = (
+        Index(
+            "uq_student_homework_recent_slot", "student_id", "slot", unique=True,
+            postgresql_where=text("slot IN ('current', 'previous')"),
+            sqlite_where=text("slot IN ('current', 'previous')"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     student_id: Mapped[int] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), index=True)
