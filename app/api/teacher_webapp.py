@@ -205,6 +205,10 @@ textarea { min-height: 86px; resize: vertical; }
 .lesson-review-toolbar > .actions > :only-child { grid-column: 1 / -1; }
 .lesson-review-toolbar > .actions button { padding: 8px 11px; font-size: 14px; }
 .lesson-review-toolbar .review-status { margin: 5px 4px 0; }
+.lesson-edit-toolbar { width: fit-content; max-width: 100%; margin-inline-start: auto; padding: 6px; border-radius: 12px; }
+.lesson-edit-toolbar > .actions { display: flex; justify-content: flex-end; gap: 6px; }
+.lesson-edit-toolbar > .actions > .primary { flex-grow: 0; }
+.lesson-edit-toolbar > .actions button { padding: 6px 10px; font-size: 13px; white-space: nowrap; }
 [data-lesson-demo] .bottom-nav { display: none; }
 [data-lesson-demo] .page { padding-bottom: 24px; }
 [data-lesson-demo] .lesson-review-toolbar { bottom: 8px; }

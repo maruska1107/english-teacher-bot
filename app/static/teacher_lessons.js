@@ -223,9 +223,9 @@ function renderLesson(record, { preview = false, notice = '' } = {}) {
     <div class="heading-line review-card-heading"><h2>Слова урока</h2>
       ${cards ? `<span class="count-pill">${record.cards.size}</span>` : ''}</div>
     ${cards ? `<div class="review-card-list">${cards}</div>` : '<p class="lead">Новых карточек по этому уроку нет.</p>'}
-    <div class="lesson-review-toolbar"><div class="actions">
+    <div class="lesson-review-toolbar lesson-edit-toolbar"><div class="actions">
       <button type="button" class="secondary" data-action="save-review">Сохранить</button>
-      <button type="button" class="primary" data-action="preview-review">Посмотреть перед отправкой</button>
+      <button type="button" class="primary" data-action="preview-review">Предпросмотр</button>
     </div>${status}</div></article>`;
 }
 

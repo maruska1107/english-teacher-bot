@@ -227,7 +227,7 @@ test('teacher webapp exposes lesson review section and confirmation API', () => 
   assert.ok(pythonSource.includes('bottom-nav'));
   assert.ok(lessonSource.includes('/api/teacher/lesson-reviews/history'));
   assert.ok(lessonSource.includes('/confirm'));
-  assert.ok(lessonSource.includes('Посмотреть перед отправкой'));
+  assert.ok(lessonSource.includes('data-action="preview-review">Предпросмотр</button>'));
 });
 
 test('teacher lesson review embeds editable lesson cards before unified send', () => {
