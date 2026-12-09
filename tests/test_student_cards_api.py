@@ -143,7 +143,8 @@ def test_cabinet_switch_is_reserved_for_the_linked_owner():
         url = f"{destination}?switch_from={current}"
         assert client.get(url, headers=owner_headers).json() == {"path": target}
         assert client.get(url, headers={"x-telegram-init-data": signed_init_data(4004)}).status_code == 403
-        assert client.get(url, headers={"x-telegram-init-data": signed_init_data(3003, "wrong-token")}).status_code == 401
+        forged_headers = {"x-telegram-init-data": signed_init_data(3003, "wrong-token")}
+        assert client.get(url, headers=forged_headers).status_code == 401
     assert client.get("/api/student/cards", headers=owner_headers).status_code == 200
     assert client.get("/api/teacher/card-profiles", headers=owner_headers).status_code == 200
 
