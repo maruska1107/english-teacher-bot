@@ -278,6 +278,27 @@ test('teacher profile create form lets radio buttons switch and hides group memb
   assert.ok(firstPreventDefault > firstActionButton, 'profiles click handler must not prevent radio defaults globally');
 });
 
+test('the profile name label and example follow the chosen profile type', () => {
+  const context = contextWith(['escapeHtml', 'profileCreateFormTemplate'], `
+    let profileFormType = "individual";
+    const profileFormOpen = true;
+    const profileDraft = { individual: "Анна", group: "Speaking B1", members: "" };
+  `);
+  const individual = evaluate(context, 'profileCreateFormTemplate()');
+  assert.match(individual, /Имя ученика/);
+  assert.match(individual, /placeholder="Например, Анна"/);
+  assert.match(individual, /value="Анна"/);
+  assert.doesNotMatch(individual, /Что добавляем|Название группы/);
+
+  evaluate(context, 'profileFormType = "group"');
+  const group = evaluate(context, 'profileCreateFormTemplate()');
+  assert.match(group, /Название группы/);
+  assert.match(group, /placeholder="Например, Speaking B1"/);
+  assert.match(group, /value="Speaking B1"/);
+  assert.match(group, /Перечислите имена через запятую/);
+  assert.doesNotMatch(group, /Имя ученика/);
+});
+
 test('teacher student detail unifies student tabs and active content in one panel', () => {
   const renderSelectedProfile = extractFunction('renderSelectedProfile');
   assert.ok(renderSelectedProfile.includes('student-workspace'));

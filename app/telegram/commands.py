@@ -80,21 +80,20 @@ class TelegramCommandService:
         self.zoom_meeting_subscriptions = ZoomMeetingSubscriptionRepository(session)
         self.zoom_tokens = ZoomTokenRepository(session)
 
-    async def handle_start(self, telegram_user_id: int, chat_id: int, start_payload: str = "") -> None:
+    async def handle_start(self, telegram_user_id: int, chat_id: int, start_payload: str = "") -> bool:
         if start_payload.startswith("student_"):
-            await self._handle_student_invite_start(
+            return await self._handle_student_invite_start(
                 telegram_user_id=telegram_user_id,
                 chat_id=chat_id,
                 raw_token=start_payload.removeprefix("student_"),
             )
-            return
         linked_student = self.students.get_by_telegram_user_id(telegram_user_id)
         if linked_student is not None:
             await self._send_student_cards_button(chat_id, linked_student.name)
-            return
+            return True
         if not self._is_allowed_teacher(telegram_user_id) and not self.settings.zoom_review_access_enabled:
             await self._send_access_denied(chat_id, telegram_user_id)
-            return
+            return False
 
         user = self.users.get_or_create_teacher(telegram_user_id)
         self.session.commit()
@@ -105,6 +104,7 @@ class TelegramCommandService:
             START_MEETING_TEXT if connected else START_CONNECT_TEXT,
             reply_markup=welcome_actions(connected),
         )
+        return True
 
     async def handle_menu(self, telegram_user_id: int, chat_id: int) -> None:
         if await self._ensure_allowed_teacher(telegram_user_id, chat_id):
@@ -565,18 +565,19 @@ class TelegramCommandService:
         normalized_profile_name = profile_name.strip()
         return meeting_url.strip(), normalized_profile_name or None
 
-    async def _handle_student_invite_start(self, telegram_user_id: int, chat_id: int, raw_token: str) -> None:
+    async def _handle_student_invite_start(self, telegram_user_id: int, chat_id: int, raw_token: str) -> bool:
         student = self.students.get_by_invite_token_hash(hash_invite_token(raw_token))
         if student is None:
             await self.gateway.send_message(
                 chat_id,
                 "Ссылка недействительна или устарела. Попросите преподавателя отправить новую ссылку.",
             )
-            return
+            return False
         student.telegram_user_id = telegram_user_id
         student.invite_status = "used"
         self.session.commit()
         await self._send_student_cards_button(chat_id, student.name)
+        return True
 
     async def _send_student_cards_button(self, chat_id: int, student_name: str) -> None:
         await self.gateway.send_webapp_button(

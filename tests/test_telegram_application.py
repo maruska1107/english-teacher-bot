@@ -18,7 +18,7 @@ class FakeBot:
     async def set_my_commands(self, commands) -> None:
         self.commands = commands
 
-    async def set_chat_menu_button(self, menu_button) -> None:
+    async def set_chat_menu_button(self, menu_button, chat_id=None) -> None:
         self.menu_button = menu_button
 
 

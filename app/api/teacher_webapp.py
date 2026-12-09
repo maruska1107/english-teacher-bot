@@ -99,7 +99,12 @@ textarea { min-height: 86px; resize: vertical; }
 .actions { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 18px; }
 .actions label { display: flex; align-items: center; margin: 0; padding: 11px 15px; background: var(--surface-tint); border-radius: 11px; font-size: 14px; }
 .actions > .primary { flex-grow: 1; }
+.profile-types { border: 0; margin: 0; min-width: 0; padding: 0; }
+.profile-types .actions { margin-top: 0; }
+.profile-type-legend { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .profile-member-fields { margin-top: 8px; }
+.profile-member-fields .lead { margin: 6px 0 0; }
 .invite-links { padding-left: 18px; }
 .invite-links li { margin-bottom: 15px; }
 .invite-links { list-style: none; padding: 0; margin-bottom: 0; }
@@ -196,7 +201,7 @@ let selectedHomeworkItems = [];
 let addFormOpen = false;
 let profileFormOpen = false;
 let profileFormType = "individual";
-let profileDraft = { name: "", members: "" };
+let profileDraft = { individual: "", group: "", members: "" };
 let profileSearch = "";
 let mainRequestVersion = 0;
 let createdProfileInvites = [];
@@ -334,25 +339,30 @@ function profileInviteLinksTemplate() {
 }
 
 function profileCreateFormTemplate() {
-  const individualChecked = profileFormType === "individual" ? "checked" : "";
-  const groupChecked = profileFormType === "group" ? "checked" : "";
-  const memberFieldsClass = profileFormType !== "group" ? "hidden" : "";
+  const isGroup = profileFormType === "group";
+  const individualChecked = isGroup ? "" : "checked";
+  const groupChecked = isGroup ? "checked" : "";
+  const memberFieldsClass = isGroup ? "" : "hidden";
+  const nameLabel = isGroup ? "Название группы" : "Имя ученика";
+  const namePlaceholder = isGroup ? "Например, Speaking B1" : "Например, Анна";
   if (!profileFormOpen) return "";
   return `
     <section class="panel" id="profile-create-form">
       <h2>Добавить ученика или группу</h2>
-      <label>Что добавляем?</label>
-      <div class="actions">
-        <label><input type="radio" name="profile_type" value="individual" ${individualChecked}> Ученика</label>
-        <label><input type="radio" name="profile_type" value="group" ${groupChecked}> Группу</label>
-      </div>
-      <label for="profile-name">Имя ученика или название группы</label>
-      <input id="profile-name" name="profile_name" value="${escapeHtml(profileDraft.name)}" placeholder="Например: Анна или Speaking B1">
+      <fieldset class="profile-types">
+        <legend class="profile-type-legend">Тип профиля</legend>
+        <div class="actions">
+          <label><input type="radio" name="profile_type" value="individual" ${individualChecked}> Ученик</label>
+          <label><input type="radio" name="profile_type" value="group" ${groupChecked}> Группа</label>
+        </div>
+      </fieldset>
+      <label for="profile-name">${nameLabel}</label>
+      <input id="profile-name" name="profile_name" value="${escapeHtml(profileDraft[profileFormType])}" placeholder="${namePlaceholder}">
       <div class="profile-member-fields ${memberFieldsClass}">
         <label for="profile-members">Ученики в группе</label>
-        <textarea id="profile-members" name="member_names" placeholder="Анна, Мария, Катя">${escapeHtml(profileDraft.members)}</textarea>
+        <textarea id="profile-members" name="member_names" placeholder="Анна, Мария, Катя" aria-describedby="profile-members-help">${escapeHtml(profileDraft.members)}</textarea>
+        <p id="profile-members-help" class="lead">Перечислите имена через запятую.</p>
       </div>
-      <p class="lead">Для ученика достаточно имени. Для группы добавьте участников через запятую.</p>
       <div class="actions">
         <button type="button" class="primary" data-action="create-profile">Создать</button>
         <button type="button" class="secondary" data-action="hide-profile-form">Отмена</button>
@@ -435,12 +445,13 @@ async function createLearningProfile(button) {
   const form = button.closest("#profile-create-form");
   const profileType = form.querySelector('[name="profile_type"]:checked').value;
   const name = form.querySelector('[name="profile_name"]').value.trim();
-  const memberNames = parseMemberNames(form.querySelector('[name="member_names"]').value);
+  const isGroup = profileType === "group";
+  const memberNames = isGroup ? parseMemberNames(form.querySelector('[name="member_names"]').value) : [];
   if (!name) {
-    setStatus("Введите имя ученика или название группы");
+    setStatus(isGroup ? "Введите название группы" : "Введите имя ученика");
     return;
   }
-  if (profileType === "group" && !memberNames.length) {
+  if (isGroup && !memberNames.length) {
     setStatus("Добавьте учеников в группу через запятую");
     return;
   }
@@ -984,7 +995,7 @@ profilesEl.addEventListener("click", async (event) => {
       if (actionButton.dataset.action === "show-profile-form") {
         profileFormOpen = true;
         profileFormType = "individual";
-        profileDraft = { name: "", members: "" };
+        profileDraft = { individual: "", group: "", members: "" };
         createdProfileInvites = [];
         renderProfiles();
         profilesEl.querySelector('[name="profile_name"]')?.focus();
@@ -1027,12 +1038,12 @@ profilesEl.addEventListener("input", (event) => {
 
 profilesEl.addEventListener("change", (event) => {
   if (!event.target.matches('[name="profile_type"]')) return;
-  profileDraft = {
-    name: profilesEl.querySelector('[name="profile_name"]').value,
-    members: profilesEl.querySelector('[name="member_names"]').value,
-  };
+  profileDraft[profileFormType] = profilesEl.querySelector('[name="profile_name"]').value;
+  profileDraft.members = profilesEl.querySelector('[name="member_names"]').value;
   profileFormType = event.target.value;
+  setStatus("");
   renderProfiles();
+  profilesEl.querySelector('[name="profile_type"]:checked')?.focus();
 });
 
 topTabsEl.addEventListener("click", async (event) => {

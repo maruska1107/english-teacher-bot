@@ -2,6 +2,7 @@ import logging
 from collections.abc import Awaitable, Callable
 
 from telegram import (
+    Bot,
     BotCommand,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
@@ -41,8 +42,13 @@ BOT_COMMANDS = (BotCommand("start", "Открыть главное меню"), B
 
 async def register_bot_commands(application: Application) -> None:
     await application.bot.set_my_commands(BOT_COMMANDS)
+    await _register_cabinet_menu(application.bot)
+
+
+async def _register_cabinet_menu(bot: Bot, chat_id: int | None = None) -> None:
     try:
-        await application.bot.set_chat_menu_button(
+        await bot.set_chat_menu_button(
+            chat_id=chat_id,
             menu_button=MenuButtonWebApp(text="Кабинет", web_app=WebAppInfo(url=CABINET_ENTRY_URL)),
         )
     except TelegramError as exc:
@@ -207,11 +213,13 @@ def _start_handler(settings: Settings) -> Callable[[Update, ContextTypes.DEFAULT
                 gateway=BotGateway(context, settings),
                 settings=settings,
             )
-            await service.handle_start(
+            has_cabinet = await service.handle_start(
                 telegram_user_id=update.effective_user.id,
                 chat_id=update.effective_chat.id,
                 start_payload=" ".join(context.args or []),
             )
+        if has_cabinet and update.effective_chat.type == "private":
+            await _register_cabinet_menu(context.bot, update.effective_chat.id)
 
     return handler
 

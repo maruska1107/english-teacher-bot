@@ -25,7 +25,8 @@ def menu_env(monkeypatch):
         app_env="test", allowed_telegram_teacher_ids="1001,1002",
         telegram_admin_id=9001, silent_telegram_user_ids="",
     )
-    context = SimpleNamespace(bot=SimpleNamespace(send_message=AsyncMock()), user_data={}, args=[])
+    bot = SimpleNamespace(send_message=AsyncMock(), set_chat_menu_button=AsyncMock())
+    context = SimpleNamespace(bot=bot, user_data={}, args=[])
     yield factory, settings, context
     engine.dispose()
 
@@ -66,6 +67,20 @@ async def test_start_displays_cabinet_and_menu_for_connected_teacher(menu_env):
     assert next_action.kwargs["reply_markup"].inline_keyboard[1][0].web_app.url == "https://englishtutorai.ru/teacher/cards"
     assert next_action.kwargs["text"] == START_MEETING_TEXT
     assert next_action.kwargs["reply_markup"].inline_keyboard[0][0].callback_data == "ui:add_meeting"
+
+
+async def test_start_registers_persistent_cabinet_for_the_private_teacher_chat(menu_env):
+    _, settings, context = menu_env
+    handler = application._start_handler(settings)
+
+    await handler(update(user_id=7777), context)
+    context.bot.set_chat_menu_button.assert_not_awaited()
+
+    await handler(update(user_id=1001), context)
+    params = context.bot.set_chat_menu_button.await_args.kwargs
+    assert params["chat_id"] == 1001
+    assert params["menu_button"].text == "Кабинет"
+    assert params["menu_button"].web_app.url == "https://englishtutorai.ru/cabinet"
 
 
 async def test_meeting_button_retries_invalid_link_then_saves_only_for_sender(menu_env):
