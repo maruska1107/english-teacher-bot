@@ -5,6 +5,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 
 from app.api.student_cards import homework_to_response
 from app.api.teacher_cards import get_current_teacher, get_teacher_profile_or_404
@@ -132,12 +133,17 @@ async def _notify_students_homework_ready(
     chat_ids: list[int],
     lesson_id: int,
     published_count: int,
+    edvibe_url: str | None,
 ) -> int:
     text = STUDENT_HOMEWORK_READY_TEXT_TEMPLATE.format(card_count=published_count)
+    buttons = [[InlineKeyboardButton("Открыть ДЗ и карточки", web_app=WebAppInfo(student_lesson_url(lesson_id)))]]
+    if edvibe_url:
+        buttons.append([InlineKeyboardButton("Открыть задание в Edvibe", url=edvibe_url)])
+    reply_markup = InlineKeyboardMarkup(buttons)
     failures = 0
     for chat_id in chat_ids:
         try:
-            await notifier.send_webapp_button(chat_id, text, "Открыть ДЗ и карточки", student_lesson_url(lesson_id))
+            await notifier.send_message(chat_id, text, reply_markup=reply_markup)
         except Exception as exc:
             failures += 1
             logger.warning("Student notification for lesson %s failed: %s", lesson_id, type(exc).__name__)
@@ -343,7 +349,7 @@ async def confirm_lesson_review(
     lesson.review_draft = content.model_dump()
     result = homework_to_response(homework)
     session.commit()
-    failures = await _notify_students_homework_ready(notifier, chat_ids, lesson_id, published_count)
+    failures = await _notify_students_homework_ready(notifier, chat_ids, lesson_id, published_count, content.edvibe_url)
     return TeacherLessonReviewConfirmResponse(
         **result.model_dump(), recipient_count=len(students), unlinked_count=len(students) - len(chat_ids),
         notification_failures=failures,

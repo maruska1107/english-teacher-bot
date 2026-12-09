@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
+from telegram import InlineKeyboardMarkup
 
 from app.api.teacher_lesson_reviews import get_telegram_notifier
 from app.core.config import Settings, get_settings
@@ -42,14 +43,12 @@ def make_settings() -> Settings:
 
 class FakeTelegramNotifier:
     def __init__(self) -> None:
-        self.messages: list[tuple[int, str]] = []
-        self.webapp_buttons: list[tuple[int, str, str, str]] = []
+        self.messages: list[tuple[int, str, InlineKeyboardMarkup | None]] = []
 
-    async def send_message(self, chat_id: int, text: str) -> None:
-        self.messages.append((chat_id, text))
-
-    async def send_webapp_button(self, chat_id: int, text: str, button_text: str, webapp_url: str) -> None:
-        self.webapp_buttons.append((chat_id, text, button_text, webapp_url))
+    async def send_message(
+        self, chat_id: int, text: str, reply_markup: InlineKeyboardMarkup | None = None
+    ) -> None:
+        self.messages.append((chat_id, text, reply_markup))
 
 
 def signed_init_data(telegram_user_id: int, bot_token: str = "test-bot-token") -> str:
@@ -240,15 +239,13 @@ def test_teacher_confirm_notifies_connected_students_with_homework_and_cards_lin
     )
 
     assert response.status_code == 200
-    assert student.telegram_user_id is not None
-    assert notifier.webapp_buttons == [
-        (
-            student.telegram_user_id,
-            "✨ Итоги урока готовы\n\n📝 Домашка добавлена\n🧠 Новые карточки: 2",
-            "Открыть ДЗ и карточки",
-            f"https://englishtutorai.ru/student/cards?lesson={lesson.id}",
-        )
-    ]
+    [(chat_id, text, markup)] = notifier.messages
+    assert chat_id == student.telegram_user_id
+    assert text == "✨ Итоги урока готовы\n\n📝 Домашка добавлена\n🧠 Новые карточки: 2"
+    assert markup is not None
+    [(cabinet_button,)] = markup.inline_keyboard
+    assert cabinet_button.text == "Открыть ДЗ и карточки"
+    assert cabinet_button.web_app.url == f"https://englishtutorai.ru/student/cards?lesson={lesson.id}"
 
 
 def test_edvibe_link_can_be_cleared_and_survives_older_draft_requests():
@@ -277,7 +274,7 @@ def test_edvibe_link_can_be_cleared_and_survives_older_draft_requests():
 
 def test_group_preview_saves_edits_and_publishes_to_all_members():
     session = make_session()
-    teacher, _, profile, lesson = seed_review_lesson(session)
+    teacher, first_student, profile, lesson = seed_review_lesson(session)
     profile.name = "Speaking B1"
     profile.profile_type = "group"
     second_student = Student(teacher_user_id=teacher.id, name="Катя")
@@ -285,7 +282,8 @@ def test_group_preview_saves_edits_and_publishes_to_all_members():
     session.flush()
     session.add(LearningProfileMember(learning_profile_id=profile.id, student_id=second_student.id))
     session.commit()
-    client = make_client(session)
+    notifier = FakeTelegramNotifier()
+    client = make_client(session, notifier=notifier)
     headers = {"x-telegram-init-data": signed_init_data(1001)}
     base = f"/api/teacher/lesson-reviews/{lesson.id}"
     detail = client.get(base, headers=headers).json()
@@ -305,7 +303,16 @@ def test_group_preview_saves_edits_and_publishes_to_all_members():
     published = client.post(f"{base}/confirm", headers=headers)
     assert published.status_code == 200
     assert published.json()["unlinked_count"] == 1
+    assert published.json()["notification_failures"] == 0
     assert published.json()["homework_items"] == ["Новые задания"]
+    [(chat_id, _, markup)] = notifier.messages
+    assert chat_id == first_student.telegram_user_id
+    assert markup is not None
+    [(cabinet_button,), (edvibe_button,)] = markup.inline_keyboard
+    assert cabinet_button.web_app.url == f"https://englishtutorai.ru/student/cards?lesson={lesson.id}"
+    assert edvibe_button.text == "Открыть задание в Edvibe"
+    assert edvibe_button.url == url
+    assert edvibe_button.web_app is None
     assert {row.edvibe_url for row in session.query(StudentHomework).all()} == {url}
     assert {tuple(row.homework_items) for row in session.query(StudentHomework).all()} == {("Новые задания",)}
     assert [row.lesson_id for row in session.query(StudentHomework).all()] == [lesson.id, lesson.id]
