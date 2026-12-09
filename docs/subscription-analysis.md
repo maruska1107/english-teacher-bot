@@ -47,9 +47,11 @@ processing failures up to five times. Stale processing jobs are recovered after
 instead of spending model usage again. A crash during Telegram delivery can still
 produce duplicate messages; delivery is not exactly-once.
 
-The CLI receives only the transcript prompt, runs in a temporary directory with
-tools disabled, and uses an environment without Telegram, Zoom or API secrets.
-Results are validated against the lesson JSON schema. The original source text
+The CLI receives only the transcript prompt and runs in a temporary directory
+with a read-only sandbox, normal approval rules and integrations disabled. It
+uses the dedicated analyzer's Codex configuration and an environment without
+Telegram, Zoom or API secrets. Keep external MCP servers and user hooks out
+of the analyzer profile. Results are validated against the lesson JSON schema. The original source text
 is cleared after the report is delivered. Each teacher receives their own report;
 the configured admin receives a copy, except when teacher and admin are the same.
 

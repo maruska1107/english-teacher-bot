@@ -1,13 +1,16 @@
 import json
 from datetime import timedelta
+from pathlib import Path
 
 import httpx
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
+from app.analysis import subscription_client
 from app.core.config import Settings
 from app.db.base import Base
-from app.models import Lesson, User, ZoomToken
+from app.models import LearningProfile, Lesson, User, ZoomToken
 from subscription_worker import Processor, TranscriptPending, ZoomSource, now, split_message, tick
 
 
@@ -56,6 +59,9 @@ class Notifier:
     async def send_message(self, chat_id, text):
         self.messages.append((chat_id, text))
 
+    async def send_webapp_button(self, chat_id, text, button_text, url):
+        self.messages.append((chat_id, text, button_text, url))
+
 
 async def test_subscription_pipeline_saves_result_notifies_owner_once_and_clears_source():
     session, lesson, settings = fixtures()
@@ -71,6 +77,66 @@ async def test_subscription_pipeline_saves_result_notifies_owner_once_and_clears
     assert lesson.transcript is None
     assert lesson.transcript_download_url is None
     assert not await tick(session, settings, processor)
+
+
+async def test_teacher_report_has_review_button_on_the_same_message_for_a_linked_lesson():
+    session, lesson, settings = fixtures()
+    lesson.learning_profile = LearningProfile(
+        teacher_user_id=lesson.teacher_user_id, name='Speaking B1', profile_type='group',
+    )
+    session.commit()
+    notifier = Notifier()
+    processor = Processor(session, settings, source=Source(), llm=LLM(), notifier=notifier)
+
+    assert await tick(session, settings, processor)
+
+    [(chat_id, report, button, url)] = notifier.messages
+    assert (chat_id, button) == (1001, 'Проверить урок')
+    assert report.startswith('Отчёт по уроку готов\n\nSpeaking B1\n\nТема\n')
+    assert report.endswith(lesson.analysis.teacher_report)
+    assert url == f'https://englishtutorai.ru/teacher/cards?lesson={lesson.id}'
+
+
+async def test_codex_client_keeps_approval_rules_and_does_not_inherit_integration_secrets(monkeypatch, tmp_path):
+    monkeypatch.setattr(subscription_client, "CODEX_HOME", tmp_path)
+    (tmp_path / "config.toml").write_text("", encoding="utf-8")
+    monkeypatch.setenv("ZOOM_CLIENT_SECRET", "fixture-zoom-secret")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "fixture-telegram-token")
+    recorded = {}
+
+    async def start(*command, **kwargs):
+        recorded["command"] = command
+        recorded["environment"] = kwargs["env"]
+        output = Path(command[command.index("--output-last-message") + 1])
+
+        class Process:
+            returncode = 0
+
+            async def communicate(self, request):
+                recorded["request"] = request
+                output.write_text('{"summary":"Тестовый урок"}', encoding="utf-8")
+                return b"", b""
+
+        return Process()
+
+    monkeypatch.setattr(subscription_client.asyncio, "create_subprocess_exec", start)
+    result = await subscription_client.CodexJsonClient().complete_json("Synthetic transcript")
+    assert json.loads(result)["summary"] == "Тестовый урок"
+    assert recorded["command"][:2] == ("/usr/local/bin/codex", "exec")
+    assert "read-only" in recorded["command"]
+    assert 'approval_policy="on-request"' in recorded["command"]
+    assert "--ignore-rules" not in recorded["command"]
+    assert "--ignore-user-config" not in recorded["command"]
+    assert "ZOOM_CLIENT_SECRET" not in recorded["environment"]
+    assert "TELEGRAM_BOT_TOKEN" not in recorded["environment"]
+    assert recorded["request"].endswith(b"Synthetic transcript")
+
+
+async def test_codex_client_rejects_external_tools_in_the_dedicated_profile(monkeypatch, tmp_path):
+    monkeypatch.setattr(subscription_client, "CODEX_HOME", tmp_path)
+    (tmp_path / "config.toml").write_text('[mcp_servers.fixture]\nurl = "https://example.test/mcp"\n', encoding="utf-8")
+    with pytest.raises(RuntimeError, match="внешние инструменты"):
+        await subscription_client.CodexJsonClient().complete_json("Synthetic transcript")
 
 
 async def test_late_zoom_transcript_waits_without_spending_model_usage():
