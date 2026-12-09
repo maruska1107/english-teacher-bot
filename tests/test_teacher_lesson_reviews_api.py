@@ -44,11 +44,24 @@ def make_settings() -> Settings:
 class FakeTelegramNotifier:
     def __init__(self) -> None:
         self.messages: list[tuple[int, str, InlineKeyboardMarkup | None]] = []
+        self.edits: list[tuple[int, int, str, InlineKeyboardMarkup]] = []
+        self.blocked: set[int] = set()
 
     async def send_message(
         self, chat_id: int, text: str, reply_markup: InlineKeyboardMarkup | None = None
-    ) -> None:
+    ) -> int:
+        if chat_id in self.blocked:
+            raise RuntimeError("Cannot reach chat")
         self.messages.append((chat_id, text, reply_markup))
+        return 100 + len(self.messages)
+
+    async def edit_message(
+        self, chat_id: int, message_id: int, text: str, reply_markup: InlineKeyboardMarkup,
+    ) -> bool:
+        if chat_id in self.blocked:
+            raise RuntimeError("Cannot reach chat")
+        self.edits.append((chat_id, message_id, text, reply_markup))
+        return True
 
 
 def signed_init_data(telegram_user_id: int, bot_token: str = "test-bot-token") -> str:
@@ -288,8 +301,8 @@ def test_group_preview_saves_edits_and_publishes_to_all_members():
     base = f"/api/teacher/lesson-reviews/{lesson.id}"
     detail = client.get(base, headers=headers).json()
     assert detail["profile_name"] == "Speaking B1"
-    assert detail["recipients"] == [
-        {"name": "Аня", "telegram_connected": True}, {"name": "Катя", "telegram_connected": False},
+    assert [(row["name"], row["telegram_connected"]) for row in detail["recipients"]] == [
+        ("Аня", True), ("Катя", False),
     ]
     url = "https://edvibe.example/lessons/4?share=group%2F9#exercise"
     edits = {
@@ -323,6 +336,110 @@ def test_group_preview_saves_edits_and_publishes_to_all_members():
     published_cards = client.get("/api/student/cards", headers=student_headers).json()["cards"]
     assert len(published_cards) == 2
     assert {card["lesson_id"] for card in published_cards} == {lesson.id}
+
+
+def test_published_edvibe_correction_updates_existing_chat_message_and_all_student_snapshots():
+    session = make_session()
+    teacher, student, profile, lesson = seed_review_lesson(session)
+    profile.profile_type = "group"
+    classmate = Student(teacher_user_id=teacher.id, name="Катя")
+    session.add(classmate)
+    session.flush()
+    session.add(LearningProfileMember(learning_profile_id=profile.id, student_id=classmate.id))
+    session.commit()
+    notifier = FakeTelegramNotifier()
+    client = make_client(session, notifier=notifier)
+    headers = {"x-telegram-init-data": signed_init_data(1001)}
+    student_headers = {"x-telegram-init-data": signed_init_data(3003)}
+    base = f"/api/teacher/lesson-reviews/{lesson.id}"
+    correction = f"{base}/edvibe"
+    first_url = "https://edvibe.example/first"
+    final_url = "https://edvibe.example/final?assignment=3"
+    draft = {"summary_text": "Итоги", "wins_text": "", "focus_text": "", "homework_items": [], "edvibe_url": first_url}
+
+    assert client.patch(correction, headers=headers, json={"edvibe_url": final_url}).status_code == 409
+    assert client.patch(f"{base}/draft", headers=headers, json=draft).status_code == 200
+    published = client.post(f"{base}/confirm", headers=headers)
+    assert published.status_code == 200
+    assert [row["delivery_status"] for row in published.json()["recipients"]] == ["sent", "unlinked"]
+    assert client.patch(correction, headers=headers, json={"edvibe_url": "http://example.org"}).status_code == 422
+    assert client.patch(
+        correction, headers={"x-telegram-init-data": signed_init_data(2002)}, json={"edvibe_url": final_url},
+    ).status_code == 404
+
+    updated = client.patch(correction, headers=headers, json={"edvibe_url": final_url})
+    assert updated.status_code == 200
+    assert updated.json()["edvibe_url"] == final_url
+    assert {row.edvibe_url for row in session.query(StudentHomework).all()} == {final_url}
+    assert client.get(f"/api/student/homework/{lesson.id}", headers=student_headers).json()["edvibe_url"] == final_url
+    assert len(notifier.messages) == 1
+    [(chat_id, message_id, text, markup)] = notifier.edits
+    assert (chat_id, message_id) == (student.telegram_user_id, 101)
+    assert "Домашка добавлена" in text
+    assert markup.inline_keyboard[1][0].url == final_url
+    assert client.patch(correction, headers=headers, json={"edvibe_url": final_url}).status_code == 200
+    assert len(notifier.edits) == 1
+
+    removed = client.patch(correction, headers=headers, json={"edvibe_url": None})
+    assert removed.status_code == 200
+    assert removed.json()["edvibe_url"] is None
+    _, _, text, markup = notifier.edits[-1]
+    assert "Домашка добавлена" not in text
+    assert "Новые карточки: 2" in text
+    [(button,)] = markup.inline_keyboard
+    assert button.text == "Открыть итоги и карточки"
+
+    # Notifications sent before tracking was introduced cannot be edited in place.
+    saved = session.query(StudentHomework).filter_by(student_id=student.id).one()
+    saved.telegram_chat_id = saved.telegram_message_id = saved.telegram_delivery_status = None
+    session.commit()
+    assert client.get(base, headers=headers).json()["recipients"][0]["delivery_status"] == "unknown"
+    assert client.patch(correction, headers=headers, json={"edvibe_url": final_url}).status_code == 200
+    assert len(notifier.messages) == 2
+    assert "Материалы урока обновлены" in notifier.messages[-1][1]
+    assert notifier.messages[-1][2].inline_keyboard[1][0].url == final_url
+
+
+def test_failed_notification_can_be_retried_without_republishing_or_sending_twice():
+    session = make_session()
+    _, student, _, lesson = seed_review_lesson(session)
+    notifier = FakeTelegramNotifier()
+    notifier.blocked.add(student.telegram_user_id)
+    client = make_client(session, notifier=notifier)
+    headers = {"x-telegram-init-data": signed_init_data(1001)}
+    base = f"/api/teacher/lesson-reviews/{lesson.id}"
+    published = client.post(f"{base}/confirm", headers=headers)
+    assert published.status_code == 200
+    assert published.json()["notification_failures"] == 1
+    assert client.get(base, headers=headers).json()["recipients"][0]["delivery_status"] == "failed"
+
+    notifier.blocked.clear()
+    url = f"{base}/notifications/{student.id}/retry"
+    assert client.post(url, headers=headers).json()["delivery_status"] == "sent"
+    assert client.post(url, headers=headers).json()["delivery_status"] == "sent"
+    assert client.get(base, headers=headers).json()["recipients"][0]["delivery_status"] == "sent"
+    assert len(notifier.messages) == 1
+    assert not notifier.edits
+    assert session.query(StudentHomework).count() == 1
+
+
+def test_results_only_notification_omits_homework_and_cards():
+    session = make_session()
+    _, _, _, lesson = seed_review_lesson(session)
+    session.query(VocabularyCard).filter_by(lesson_id=lesson.id).delete()
+    session.commit()
+    notifier = FakeTelegramNotifier()
+    client = make_client(session, notifier=notifier)
+    headers = {"x-telegram-init-data": signed_init_data(1001)}
+    base = f"/api/teacher/lesson-reviews/{lesson.id}"
+    draft = {"summary_text": "Итоги", "wins_text": "", "focus_text": "", "homework_items": []}
+    assert client.patch(f"{base}/draft", headers=headers, json=draft).status_code == 200
+    assert client.post(f"{base}/confirm", headers=headers).status_code == 200
+    [(_, text, markup)] = notifier.messages
+    assert text == "✨ Итоги урока готовы"
+    assert markup is not None
+    [(button,)] = markup.inline_keyboard
+    assert button.text == "Открыть итоги урока"
 
 
 def test_published_lesson_stays_out_of_queue_after_its_homework_rotates_out():

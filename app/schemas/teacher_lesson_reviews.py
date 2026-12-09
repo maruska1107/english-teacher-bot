@@ -24,18 +24,22 @@ class TeacherLessonReviewListResponse(BaseModel):
     reviews: list[TeacherLessonReviewRead]
 
 
+class LessonReviewRecipient(BaseModel):
+    name: str
+    telegram_connected: bool
+    student_id: int | None = None
+    delivery_status: Literal["unknown", "unlinked", "not_sent", "pending", "sent", "failed", "muted"] | None = None
+
+
 class TeacherLessonReviewConfirmResponse(StudentHomeworkRead):
     recipient_count: int
     unlinked_count: int
     notification_failures: int
+    recipients: list[LessonReviewRecipient]
 
 
-class LessonReviewContent(BaseModel):
-    summary_text: str = Field(max_length=12000)
-    wins_text: str = Field(max_length=12000)
-    focus_text: str = Field(max_length=12000)
-    homework_items: list[str] = Field(max_length=100)
-    edvibe_url: str | None = Field(default=None, max_length=2048)
+class LessonEdvibeUpdate(BaseModel):
+    edvibe_url: str | None = Field(max_length=2048)
 
     @field_validator("edvibe_url")
     @classmethod
@@ -53,13 +57,16 @@ class LessonReviewCardUpdate(VocabularyCardUpdate):
     id: int
 
 
+class LessonReviewContent(LessonEdvibeUpdate):
+    edvibe_url: str | None = Field(default=None, max_length=2048)
+    summary_text: str = Field(max_length=12000)
+    wins_text: str = Field(max_length=12000)
+    focus_text: str = Field(max_length=12000)
+    homework_items: list[str] = Field(max_length=100)
+
+
 class LessonReviewDraftUpdate(LessonReviewContent):
     cards: list[LessonReviewCardUpdate] = Field(default_factory=list, max_length=300)
-
-
-class LessonReviewRecipient(BaseModel):
-    name: str
-    telegram_connected: bool
 
 
 class TeacherLessonInfo(BaseModel):

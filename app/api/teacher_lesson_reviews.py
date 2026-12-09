@@ -1,11 +1,10 @@
-import logging
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
+from starlette.concurrency import run_in_threadpool
 
 from app.api.student_cards import homework_to_response
 from app.api.teacher_cards import get_current_teacher, get_teacher_profile_or_404
@@ -15,8 +14,9 @@ from app.models import LearningProfileMember, Lesson, LessonAnalysis, Student, S
 from app.repositories.student_homework import StudentHomeworkRepository
 from app.repositories.vocabulary_cards import VocabularyCardRepository
 from app.schemas.cards import VocabularyCardRead, VocabularyCardUpdate
-from app.schemas.student_cards import StudentHomeworkListResponse
+from app.schemas.student_cards import StudentHomeworkListResponse, StudentHomeworkRead
 from app.schemas.teacher_lesson_reviews import (
+    LessonEdvibeUpdate,
     LessonReviewContent,
     LessonReviewDraftUpdate,
     LessonReviewRecipient,
@@ -27,13 +27,11 @@ from app.schemas.teacher_lesson_reviews import (
     TeacherLessonReviewListResponse,
     TeacherLessonReviewRead,
 )
-from app.telegram.messages import STUDENT_HOMEWORK_READY_TEXT_TEMPLATE
+from app.services.homework_notifications import deliver_homework_notification, homework_delivery_status
 from app.telegram.notifier import TelegramBotNotifier, TelegramNotifierProtocol
-from app.telegram.webapp_links import student_lesson_url
 
 router = APIRouter(prefix="/api/teacher/lesson-reviews", tags=["teacher-lesson-reviews"])
 homework_router = APIRouter(prefix="/api/teacher/homework", tags=["teacher-homework"])
-logger = logging.getLogger(__name__)
 
 
 def get_telegram_notifier(settings: Annotated[Settings, Depends(get_settings)]) -> TelegramNotifierProtocol:
@@ -128,26 +126,24 @@ def _students_for_profile(session: Session, profile_id: int, *, lock: bool = Fal
     return list(session.scalars(query.with_for_update(of=Student) if lock else query))
 
 
-async def _notify_students_homework_ready(
-    notifier: TelegramNotifierProtocol,
-    chat_ids: list[int],
-    lesson_id: int,
-    published_count: int,
-    edvibe_url: str | None,
-) -> int:
-    text = STUDENT_HOMEWORK_READY_TEXT_TEMPLATE.format(card_count=published_count)
-    buttons = [[InlineKeyboardButton("Открыть ДЗ и карточки", web_app=WebAppInfo(student_lesson_url(lesson_id)))]]
-    if edvibe_url:
-        buttons.append([InlineKeyboardButton("Открыть задание в Edvibe", url=edvibe_url)])
-    reply_markup = InlineKeyboardMarkup(buttons)
-    failures = 0
-    for chat_id in chat_ids:
-        try:
-            await notifier.send_message(chat_id, text, reply_markup=reply_markup)
-        except Exception as exc:
-            failures += 1
-            logger.warning("Student notification for lesson %s failed: %s", lesson_id, type(exc).__name__)
-    return failures
+def _lesson_homework(session: Session, lesson_id: int, *, lock: bool = False) -> list[StudentHomework]:
+    query = (
+        select(StudentHomework)
+        .options(joinedload(StudentHomework.student))
+        .where(StudentHomework.lesson_id == lesson_id)
+        .order_by(StudentHomework.id)
+        .execution_options(populate_existing=True)
+    )
+    return list(session.scalars(query.with_for_update(of=StudentHomework) if lock else query))
+
+
+def _delivery_recipient(homework: StudentHomework) -> LessonReviewRecipient:
+    return LessonReviewRecipient(
+        name=homework.student.name,
+        telegram_connected=homework.student.telegram_user_id is not None,
+        student_id=homework.student_id,
+        delivery_status=homework_delivery_status(homework),
+    )
 
 
 def _is_published(session: Session, lesson: Lesson) -> bool:
@@ -224,13 +220,19 @@ def _get_lesson(session: Session, teacher: User, lesson_id: int, *, lock: bool =
 def _lesson_detail(session: Session, lesson: Lesson) -> TeacherLessonDetail:
     info = _lesson_info(session, lesson)
     cards = _lesson_cards(session, lesson.id, "published" if info.status == "sent" else "draft")
-    students = _students_for_profile(session, info.profile_id) if info.profile_id is not None else []
+    if info.status == "sent":
+        recipients = [_delivery_recipient(homework) for homework in _lesson_homework(session, lesson.id)]
+    else:
+        students = _students_for_profile(session, info.profile_id) if info.profile_id is not None else []
+        recipients = [
+            LessonReviewRecipient(name=student.name, telegram_connected=student.telegram_user_id is not None)
+            for student in students
+        ]
     return TeacherLessonDetail(
         **info.model_dump(),
         **_review_content(lesson).model_dump(),
         cards=[_card_to_response(card) for card in cards],
-        recipients=[LessonReviewRecipient(name=student.name, telegram_connected=student.telegram_user_id is not None)
-                    for student in students],
+        recipients=recipients,
     )
 
 
@@ -308,14 +310,9 @@ def save_lesson_draft(
     return _lesson_detail(session, lesson)
 
 
-@router.post("/{lesson_id}/confirm", response_model=TeacherLessonReviewConfirmResponse)
-async def confirm_lesson_review(
-    lesson_id: int,
-    session: Annotated[Session, Depends(get_db_session)],
-    teacher: Annotated[User, Depends(get_current_teacher)],
-    notifier: Annotated[TelegramNotifierProtocol, Depends(get_telegram_notifier)],
-    acknowledge_legacy: bool = False,
-) -> TeacherLessonReviewConfirmResponse:
+def _publish_lesson_homework(
+    session: Session, teacher: User, lesson_id: int, acknowledge_legacy: bool,
+) -> tuple[StudentHomeworkRead, list[int]]:
     lesson = _get_lesson(session, teacher, lesson_id, lock=True)
     if lesson.analysis is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesson review not found")
@@ -332,7 +329,7 @@ async def confirm_lesson_review(
     content = _review_content(lesson)
     published_count = VocabularyCardRepository(session).publish_draft_cards_for_lesson(teacher.id, lesson.id)
     homework_repository = StudentHomeworkRepository(session)
-    homework = None
+    homework_ids = []
     for student in students:
         homework = homework_repository.publish_current(
             student_id=student.id,
@@ -342,18 +339,93 @@ async def confirm_lesson_review(
             **content.model_dump(),
             new_cards_count=published_count,
         )
-    assert homework is not None
-    chat_ids = [student.telegram_user_id for student in students if student.telegram_user_id is not None]
+        linked = student.telegram_user_id is not None
+        homework.telegram_delivery_status = "pending" if linked else "unlinked"
+        if linked:
+            homework_ids.append(homework.id)
     lesson.published_at = datetime.now(UTC)
     lesson.legacy_review_unknown = False
     lesson.review_draft = content.model_dump()
     result = homework_to_response(homework)
     session.commit()
-    failures = await _notify_students_homework_ready(notifier, chat_ids, lesson_id, published_count, content.edvibe_url)
-    return TeacherLessonReviewConfirmResponse(
-        **result.model_dump(), recipient_count=len(students), unlinked_count=len(students) - len(chat_ids),
-        notification_failures=failures,
+    return result, homework_ids
+
+
+@router.post("/{lesson_id}/confirm", response_model=TeacherLessonReviewConfirmResponse)
+async def confirm_lesson_review(
+    lesson_id: int,
+    session: Annotated[Session, Depends(get_db_session)],
+    teacher: Annotated[User, Depends(get_current_teacher)],
+    notifier: Annotated[TelegramNotifierProtocol, Depends(get_telegram_notifier)],
+    acknowledge_legacy: bool = False,
+) -> TeacherLessonReviewConfirmResponse:
+    result, homework_ids = await run_in_threadpool(
+        _publish_lesson_homework, session, teacher, lesson_id, acknowledge_legacy,
     )
+    for homework_id in homework_ids:
+        await deliver_homework_notification(session, notifier, homework_id)
+    recipients = [_delivery_recipient(item) for item in _lesson_homework(session, lesson_id)]
+    return TeacherLessonReviewConfirmResponse(
+        **result.model_dump(), recipient_count=len(recipients),
+        unlinked_count=sum(item.delivery_status == "unlinked" for item in recipients),
+        notification_failures=sum(item.delivery_status == "failed" for item in recipients),
+        recipients=recipients,
+    )
+
+
+def _save_published_edvibe(
+    session: Session, teacher: User, lesson_id: int, edvibe_url: str | None,
+) -> tuple[Lesson, list[int]]:
+    lesson = _get_lesson(session, teacher, lesson_id, lock=True)
+    items = _lesson_homework(session, lesson_id, lock=True)
+    if not items:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Материалы урока у учеников не найдены")
+
+    lesson.review_draft = {**_review_content(lesson).model_dump(), "edvibe_url": edvibe_url}
+    changed_ids = []
+    for homework in items:
+        if homework.edvibe_url == edvibe_url:
+            continue
+        homework.edvibe_url = edvibe_url
+        linked = homework.student.telegram_user_id is not None
+        homework.telegram_delivery_status = "pending" if linked else "unlinked"
+        if linked:
+            changed_ids.append(homework.id)
+    session.commit()
+    return lesson, changed_ids
+
+
+@router.patch("/{lesson_id}/edvibe", response_model=TeacherLessonDetail)
+async def update_published_edvibe(
+    lesson_id: int,
+    payload: LessonEdvibeUpdate,
+    session: Annotated[Session, Depends(get_db_session)],
+    teacher: Annotated[User, Depends(get_current_teacher)],
+    notifier: Annotated[TelegramNotifierProtocol, Depends(get_telegram_notifier)],
+) -> TeacherLessonDetail:
+    lesson, changed_ids = await run_in_threadpool(
+        _save_published_edvibe, session, teacher, lesson_id, payload.edvibe_url,
+    )
+    for homework_id in changed_ids:
+        await deliver_homework_notification(session, notifier, homework_id, correction=True)
+    session.refresh(lesson)
+    return _lesson_detail(session, lesson)
+
+
+@router.post("/{lesson_id}/notifications/{student_id}/retry", response_model=LessonReviewRecipient)
+async def retry_homework_notification(
+    lesson_id: int,
+    student_id: int,
+    session: Annotated[Session, Depends(get_db_session)],
+    teacher: Annotated[User, Depends(get_current_teacher)],
+    notifier: Annotated[TelegramNotifierProtocol, Depends(get_telegram_notifier)],
+) -> LessonReviewRecipient:
+    _get_lesson(session, teacher, lesson_id)
+    homework = StudentHomeworkRepository(session).for_student_lesson(student_id, lesson_id)
+    if homework is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ученик не получал этот урок")
+    await deliver_homework_notification(session, notifier, homework.id)
+    return _delivery_recipient(homework)
 
 
 def _get_review_draft_card_or_404(session: Session, teacher: User, card_id: int) -> VocabularyCard:

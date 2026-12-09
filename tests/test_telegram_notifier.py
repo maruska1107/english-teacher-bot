@@ -37,8 +37,17 @@ async def test_zoom_confirmation_sends_inline_button_in_telegram_payload(telegra
 
 async def test_reports_without_keyboard_keep_their_existing_payload(telegram_requests):
     gateway = notifier.TelegramBotNotifier(Settings(telegram_bot_token="123:test", silent_telegram_user_ids=""))
-    await gateway.send_message(1001, "Отчёт")
+    assert await gateway.send_message(1001, "Отчёт") == 1
     assert telegram_requests == [{"chat_id": 1001, "text": "Отчёт"}]
+
+
+async def test_edit_message_targets_the_existing_message(telegram_requests):
+    gateway = notifier.TelegramBotNotifier(Settings(telegram_bot_token="123:test"))
+    markup = next_step(True)
+    assert await gateway.edit_message(1001, 25, "Новый текст", markup)
+    assert telegram_requests == [{
+        "chat_id": 1001, "message_id": 25, "text": "Новый текст", "reply_markup": markup.to_dict(),
+    }]
 
 
 async def test_silent_teacher_does_not_receive_confirmation_or_button(telegram_requests):

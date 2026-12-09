@@ -122,6 +122,50 @@ function recipientTemplate(lesson) {
       ${recipient.telegram_connected ? 'Подключён к Telegram' : 'Ещё не подключён'}</span></li>`).join('')}</ul></section>`;
 }
 
+const deliveryLabels = {
+  unknown: 'Нет данных об отправке',
+  unlinked: 'Не подключён к Telegram',
+  not_sent: 'Уведомление не отправлено',
+  pending: 'Ожидает отправки',
+  sent: 'Отправлено в Telegram',
+  failed: 'Ошибка уведомления',
+  muted: 'Уведомления отключены',
+};
+
+function lessonDeliveryTemplate(lesson) {
+  const members = lesson.recipients.map(recipient => {
+    const status = recipient.delivery_status || 'unknown';
+    const retry = ['not_sent', 'pending', 'failed'].includes(status)
+      ? `<button type="button" class="secondary" data-action="retry-notification"
+        data-student-id="${recipient.student_id}"
+        aria-label="${escapeHtml(recipient.name)}. Повторить уведомление">Повторить</button>` : '';
+    return `<li><span>${escapeHtml(recipient.name)}</span><div class="delivery-actions">
+      <span class="badge ${status === 'sent' ? 'badge-new' : 'badge-muted'}">${deliveryLabels[status]}</span>
+      ${retry}</div></li>`;
+  }).join('');
+  return `<section class="panel delivery-summary"><h2>Отправка ученикам</h2>
+    ${members ? `<ul class="recipient-list">${members}</ul>` : '<p>Нет данных об отправке этого урока.</p>'}
+  </section>`;
+}
+
+function publishedEdvibeTemplate(record) {
+  if (!record.lesson.recipients.length) return '';
+  if (record.edvibeEdit == null) {
+    return `<div class="actions"><button type="button" class="secondary" data-action="edit-published-edvibe">
+      ${record.fields.edvibe_url ? 'Исправить ссылку Edvibe' : 'Добавить ссылку Edvibe'}</button></div>`;
+  }
+  return `<section class="panel published-edvibe">
+    <label for="published-edvibe-url">Ссылка на задание в Edvibe</label>
+    <input id="published-edvibe-url" name="published_edvibe_url" type="url" inputmode="url" maxlength="2048"
+      value="${escapeHtml(record.edvibeEdit)}" placeholder="https://…">
+    <p class="lead">Оставьте поле пустым, чтобы убрать кнопку.</p>
+    <div class="actions">
+      <button type="button" class="primary" data-action="save-published-edvibe">Сохранить ссылку</button>
+      <button type="button" class="secondary" data-action="cancel-published-edvibe">Отмена</button>
+    </div>
+  </section>`;
+}
+
 function lessonMaterials(record) {
   const textBlocks = reviewFields.map(([name, label]) => {
     const value = record.fields[name];
@@ -150,14 +194,16 @@ function renderLesson(record, { preview = false, notice = '' } = {}) {
   const status = `<p class="review-status" id="review-save-status" role="status">${escapeHtml(notice)}</p>`;
   const help = phase.help && !preview ? `<div class="empty lesson-help">${phase.help}</div>` : '';
   if (preview || !canEditLesson(lesson)) {
-    const showMaterials = preview || lesson.status === 'sent';
+    const sent = lesson.status === 'sent';
+    const showMaterials = preview || sent;
     const send = preview ? `<div class="actions"><button type="button" class="primary" data-action="confirm-review"
       ${lesson.recipients.length ? '' : 'disabled'}>
       Отправить ${lesson.recipients.length === 1 ? 'ученику' : 'группе'}</button></div>` : '';
     const refresh = showMaterials ? '' : `<div class="actions"><button type="button" class="secondary"
       data-action="refresh-lesson">Обновить статус</button></div>`;
     reviewsEl.innerHTML = `${back}${header}${help}${preview ? '<h2>Так ученик увидит урок</h2>' : ''}
-      ${showMaterials ? lessonMaterials(record) : ''}${recipientTemplate(lesson)}${send}${refresh}${status}`;
+      ${showMaterials ? lessonMaterials(record) : ''}${sent ? publishedEdvibeTemplate(record) : ''}
+      ${sent ? lessonDeliveryTemplate(lesson) : recipientTemplate(lesson)}${send}${refresh}${status}`;
     return;
   }
   const fields = reviewFields.map(([name, label]) => `<label for="review-${name}">${label}</label>
@@ -211,6 +257,14 @@ function updateClosingConfirmation() {
   else tg?.disableClosingConfirmation?.();
 }
 
+function validatedEdvibeUrl(value) {
+  const url = value.trim();
+  if (url && (!/^https:\/\//i.test(url) || !safeHttpsUrl(url))) {
+    throw new Error('Вставьте полную ссылку на задание, начиная с https://.');
+  }
+  return url || null;
+}
+
 async function saveLessonDraft(record) {
   clearTimeout(record.timer);
   while (record.pending) await record.pending;
@@ -220,11 +274,7 @@ async function saveLessonDraft(record) {
     id, term: term.trim(), translation_ru: translation_ru.trim(), example_sentence,
   }));
   if (cards.some(card => !card.term || !card.translation_ru)) throw new Error('В карточке нужны слово и перевод.');
-  const edvibeUrl = record.fields.edvibe_url.trim();
-  if (edvibeUrl && (!/^https:\/\//i.test(edvibeUrl) || !safeHttpsUrl(edvibeUrl))) {
-    throw new Error('Вставьте полную ссылку на задание, начиная с https://.');
-  }
-  const payload = { ...record.fields, cards, edvibe_url: edvibeUrl || null,
+  const payload = { ...record.fields, cards, edvibe_url: validatedEdvibeUrl(record.fields.edvibe_url),
     homework_items: record.fields.homework_items.split('\n').map(item => item.trim()).filter(Boolean) };
   reviewNotice(record, 'Сохраняю…');
   record.pending = api(`/api/teacher/lesson-reviews/${record.lesson.lesson_id}/draft`, {
@@ -248,7 +298,12 @@ reviewsEl.addEventListener('input', event => {
     return;
   }
   const record = activeLesson;
-  if (!record || !canEditLesson(record.lesson)) return;
+  if (!record) return;
+  if (field.name === 'published_edvibe_url') {
+    record.edvibeEdit = field.value;
+    return;
+  }
+  if (!canEditLesson(record.lesson)) return;
   const card = field.closest('[data-review-card-id]');
   if (field.matches('[data-review-field]')) record.fields[field.name] = field.value;
   else if (card && record.cards.has(Number(card.dataset.reviewCardId))) {
@@ -278,10 +333,34 @@ async function publishLesson(record) {
   lessonDrafts.delete(lessonId);
   updateClosingConfirmation();
   record.lesson.status = 'sent';
+  record.lesson.recipients = result.recipients;
   const notes = ['Урок опубликован.'];
   if (result.unlinked_count) notes.push(`Пока без Telegram: ${result.unlinked_count}. Задание появится после подключения.`);
   if (result.notification_failures) notes.push(`Не удалось отправить уведомления: ${result.notification_failures}.`);
   if (activeMainSection === 'reviews' && activeLesson === record) renderLesson(record, { notice: notes.join(' ') });
+}
+
+async function savePublishedEdvibe(record) {
+  const edvibeUrl = validatedEdvibeUrl(record.edvibeEdit);
+  reviewNotice(record, 'Сохраняю ссылку…');
+  const lesson = await api(`/api/teacher/lesson-reviews/${record.lesson.lesson_id}/edvibe`, {
+    method: 'PATCH', body: JSON.stringify({ edvibe_url: edvibeUrl }),
+  });
+  record.lesson = lesson;
+  record.fields.edvibe_url = lesson.edvibe_url ?? '';
+  record.edvibeEdit = null;
+  const notice = lesson.recipients.some(recipient => recipient.delivery_status === 'failed')
+    ? 'Ссылка обновлена в кабинете. Ошибки уведомлений указаны у учеников.'
+    : 'Ссылка обновлена.';
+  if (activeMainSection === 'reviews' && activeLesson === record) renderLesson(record, { notice });
+}
+
+async function retryLessonNotification(record, studentId) {
+  const recipient = await api(`/api/teacher/lesson-reviews/${record.lesson.lesson_id}/notifications/${studentId}/retry`, {
+    method: 'POST',
+  });
+  record.lesson.recipients = record.lesson.recipients.map(item => item.student_id === studentId ? recipient : item);
+  if (activeMainSection === 'reviews' && activeLesson === record) renderLesson(record);
 }
 
 reviewsEl.addEventListener('click', async event => {
@@ -309,8 +388,23 @@ reviewsEl.addEventListener('click', async event => {
   }
   const record = activeLesson;
   if (!record || !action || record.sending) return;
+  const sendsNotification = ['confirm-review', 'save-published-edvibe', 'retry-notification'].includes(action);
+  record.sending = sendsNotification;
+  const edvibeInput = action === 'save-published-edvibe' ? reviewsEl.querySelector('#published-edvibe-url') : null;
+  if (edvibeInput) edvibeInput.disabled = true;
   button.disabled = true;
   try {
+    if (action === 'edit-published-edvibe') {
+      record.edvibeEdit = record.fields.edvibe_url;
+      renderLesson(record);
+      reviewsEl.querySelector('#published-edvibe-url')?.focus();
+    }
+    if (action === 'cancel-published-edvibe') {
+      record.edvibeEdit = null;
+      renderLesson(record);
+    }
+    if (action === 'save-published-edvibe') await savePublishedEdvibe(record);
+    if (action === 'retry-notification') await retryLessonNotification(record, Number(button.dataset.studentId));
     if (action === 'refresh-lesson') await openLesson(record.lesson.lesson_id, lessonOrigin);
     if (action === 'save-review') {
       await saveLessonDraft(record);
@@ -324,14 +418,12 @@ reviewsEl.addEventListener('click', async event => {
     if (action === 'delete-review-card') {
       await removeLessonCard(record, Number(button.closest('[data-review-card-id]').dataset.reviewCardId));
     }
-    if (action === 'confirm-review') {
-      record.sending = true;
-      await publishLesson(record);
-    }
+    if (action === 'confirm-review') await publishLesson(record);
   } catch (error) {
     reviewNotice(record, error.message);
   } finally {
-    if (action === 'confirm-review') record.sending = false;
+    record.sending = false;
+    if (edvibeInput) edvibeInput.disabled = false;
     button.disabled = false;
   }
 });

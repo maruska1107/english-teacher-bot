@@ -167,6 +167,10 @@ textarea { min-height: 86px; resize: vertical; }
   border-bottom: 1px solid var(--border); padding: 9px 0; overflow-wrap: anywhere; }
 .recipient-list li:last-child, .meeting-list li:last-child { border-bottom: none; }
 .recipient-list .badge { flex-shrink: 0; }
+.delivery-summary li { flex-wrap: wrap; }
+.delivery-summary .delivery-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.delivery-summary .delivery-actions button { min-height: 36px; padding: 6px 10px; }
+.published-edvibe .actions { margin-bottom: 0; }
 .multiline { white-space: pre-wrap; }
 .profile-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .profile-tabs > button { min-height: 44px; }
