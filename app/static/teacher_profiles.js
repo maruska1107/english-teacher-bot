@@ -2,6 +2,9 @@ let profileLessons = [];
 let profileSettings = null;
 const profileInvites = new Map();
 const profileApi = '/api/teacher/card-profiles';
+const zoomConnectionHint = `<p class="readonly-line">
+  Если Zoom покажет ошибку, попробуйте пройти авторизацию в браузере с выключенным VPN.
+</p>`;
 
 async function loadProfileTab() {
   const request = profileRequestVersion;
@@ -51,7 +54,8 @@ function renderGroupOverview() {
           ${meetings.length ? 'Конференция привязана' : 'Конференция не привязана'}</span>
       </div>
       ${!zoomConnected ? `<p class="readonly-line">Аккаунт Zoom ещё не подключён.</p>
-        <button type="button" class="ghost section-add" data-action="connect-zoom">Подключить Zoom</button>` : ''}
+        <button type="button" class="ghost section-add" data-action="connect-zoom">Подключить Zoom</button>
+        ${zoomConnectionHint}` : ''}
       <details class="group-zoom-details">
         <summary class="secondary">${meetings.length ? 'Добавить встречу' : 'Привязать встречу'}</summary>
         ${profileZoomFormTemplate('Привязать')}
@@ -106,7 +110,7 @@ function renderProfileSettings() {
     <p class="lead">${profileSettings.zoom_connected ? 'Аккаунт Zoom подключён.' : 'Подключите аккаунт Zoom для разбора записей.'}</p>
     ${profileSettings.zoom_connected ? '' : `<div class="actions">
       <button type="button" class="secondary" data-action="connect-zoom">Подключить Zoom</button>
-      <button type="button" class="ghost" data-action="refresh-profile">Обновить статус</button></div>`}
+      <button type="button" class="ghost" data-action="refresh-profile">Обновить статус</button></div>${zoomConnectionHint}`}
     ${meetings.length ? `<ul class="meeting-list">${meetings.join('')}</ul>` : '<p class="lead">Конференции пока не привязаны.</p>'}
     ${profileZoomFormTemplate('Привязать Zoom')}
     <p class="review-status" id="profile-settings-status" role="status"></p>

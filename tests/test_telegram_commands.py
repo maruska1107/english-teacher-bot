@@ -817,6 +817,7 @@ async def test_connect_zoom_returns_oauth_authorization_url():
     assert message.startswith("Подключите Zoom по ссылке:\nhttps://zoom.us/oauth/authorize?")
     assert "client_id=zoom-client-id" in message
     assert "state=" in message
+    assert "с выключенным VPN" in message
 
 
 async def test_disconnect_zoom_removes_teacher_zoom_tokens():

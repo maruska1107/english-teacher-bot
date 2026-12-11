@@ -189,7 +189,11 @@ class TelegramCommandService:
         except RuntimeError:
             await self.gateway.send_message(chat_id, ZOOM_CONNECT_NOT_READY_TEXT)
             return
-        await self.gateway.send_message(chat_id, f"Подключите Zoom по ссылке:\n{authorization_url}")
+        await self.gateway.send_message(
+            chat_id,
+            f"Подключите Zoom по ссылке:\n{authorization_url}\n\n"
+            "Если Zoom покажет ошибку, скопируйте ссылку и откройте её в браузере с выключенным VPN.",
+        )
 
     async def handle_connect_alias(self, telegram_user_id: int, chat_id: int, command_args: str = "") -> None:
         if command_args.strip().lower() != "zoom":
