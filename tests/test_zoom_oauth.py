@@ -13,8 +13,7 @@ from app.db.session import get_db_session
 from app.main import create_app
 from app.models import User, ZoomToken
 from app.repositories.zoom_oauth_states import ZoomOAuthStateRepository
-from app.telegram.keyboards import ADD_MEETING_BUTTON
-from app.telegram.messages import ZOOM_CONNECTED_TEXT
+from app.telegram.messages import MEETING_CABINET_TEXT, ZOOM_CONNECTED_TEXT, ZOOM_RECORDING_HELP
 from app.zoom.oauth import ZoomOAuthService, ZoomTokenPayload, ZoomUserProfile
 
 
@@ -168,23 +167,15 @@ def test_zoom_callback_endpoint_saves_token_and_returns_success():
     assert fake_client.exchanged_codes == ["zoom-auth-code"]
     assert session.query(ZoomToken).filter_by(user_id=teacher.id).one().zoom_user_id == "zoom-user-1"
     assert fake_notifier.messages == [(1001, ZOOM_CONNECTED_TEXT)]
-    button = fake_notifier.markups[0].inline_keyboard[0][0]
-    assert button.text == ADD_MEETING_BUTTON
-    assert button.callback_data == "ui:add_meeting"
+    assert fake_notifier.markups[0] is None
     assert fake_notifier.webapp_buttons == [
         (
             1001,
-            "Продолжите настройку в кабинете преподавателя: добавьте ученика или группу, "
-            "а затем привяжите Zoom-ссылку к нужному профилю.",
+            MEETING_CABINET_TEXT,
             "Открыть кабинет",
             "https://englishtutorai.ru/teacher/cards",
         )
     ]
     confirmation_text = fake_notifier.messages[0][1]
     assert "/add_zoom_meeting" not in confirmation_text
-    assert "веб-портал Zoom" in confirmation_text
-    assert "«Настройки» → «Запись»" in confirmation_text
-    assert "Cloud recording" in confirmation_text
-    assert "Create audio transcript" in confirmation_text
-
-
+    assert ZOOM_RECORDING_HELP in confirmation_text

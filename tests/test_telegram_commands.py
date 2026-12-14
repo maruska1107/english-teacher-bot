@@ -13,7 +13,6 @@ from app.models import (
     StudentHomework,
     User,
     VocabularyCard,
-    ZoomMeetingSubscription,
     ZoomToken,
 )
 from app.schemas.cards import CardImageCandidate
@@ -684,8 +683,7 @@ async def test_group_creation_confirm_creates_group_from_collected_steps():
     assert "Ученики:" in message
     assert "- Анна" in message
     assert "- Мария" in message
-    assert "Следующий шаг" in message
-    assert "/add_zoom_meeting ссылка | Speaking B1" in message
+    assert "Чтобы добавить встречу, откройте страницу группы в кабинете." in message
 
 
 async def test_group_invite_joins_two_accounts_and_is_safe_to_reopen():
@@ -843,108 +841,3 @@ async def test_disconnect_zoom_removes_teacher_zoom_tokens():
 
     assert session.query(ZoomToken).filter_by(user_id=teacher.id).count() == 0
     assert gateway.sent_messages == [(555, "Zoom отключён.")]
-
-
-async def test_add_zoom_meeting_subscribes_teacher_to_meeting_link():
-    session = make_session()
-    gateway = FakeTelegramGateway()
-    service = TelegramCommandService(session=session, gateway=gateway, settings=make_settings())
-
-    await service.handle_add_zoom_meeting(
-        telegram_user_id=1001,
-        chat_id=555,
-        meeting_link="https://us06web.zoom.us/j/987654321?pwd=secret",
-    )
-
-    user = session.query(User).filter_by(telegram_user_id=1001).one()
-    subscription = session.query(ZoomMeetingSubscription).filter_by(user_id=user.id).one()
-    assert subscription.meeting_id == "987654321"
-    assert subscription.meeting_url == "https://us06web.zoom.us/j/987654321?pwd=secret"
-    assert subscription.learning_profile_id is None
-    assert subscription.is_active is True
-    assert gateway.sent_messages == [
-        (
-            555,
-            "Готово ✅\n"
-            "Я буду анализировать данные только по Zoom-конференции 987654321.\n\n"
-            "Важно: данные появятся только если подключённый Zoom-аккаунт имеет доступ "
-            "к данным этой конференции. Обычно для этого нужен платный Zoom-тариф с "
-            "облачной записью и автоматической расшифровкой.",
-        )
-    ]
-    assert "хост" not in gateway.sent_messages[0][1].lower()
-
-
-async def test_add_zoom_meeting_can_link_to_learning_profile_by_name():
-    session = make_session()
-    gateway = FakeTelegramGateway()
-    service = TelegramCommandService(session=session, gateway=gateway, settings=make_settings())
-    await service.handle_add_group(
-        telegram_user_id=1001,
-        chat_id=555,
-        group_spec="Speaking B1: Мария, Катя",
-    )
-    gateway.sent_messages.clear()
-
-    await service.handle_add_zoom_meeting(
-        telegram_user_id=1001,
-        chat_id=555,
-        meeting_link="https://us06web.zoom.us/j/777888999 | Speaking B1",
-    )
-
-    user = session.query(User).filter_by(telegram_user_id=1001).one()
-    profile = session.query(LearningProfile).filter_by(teacher_user_id=user.id, name="Speaking B1").one()
-    subscription = session.query(ZoomMeetingSubscription).filter_by(user_id=user.id, meeting_id="777888999").one()
-    assert subscription.learning_profile_id == profile.id
-    assert subscription.meeting_url == "https://us06web.zoom.us/j/777888999"
-    assert "Профиль: Speaking B1" in gateway.sent_messages[0][1]
-
-
-async def test_add_zoom_meeting_creates_default_profile_in_zoom_review_mode():
-    session = make_session()
-    gateway = FakeTelegramGateway()
-    service = TelegramCommandService(
-        session=session,
-        gateway=gateway,
-        settings=make_settings(zoom_review_access_enabled=True),
-    )
-
-    await service.handle_add_zoom_meeting(
-        telegram_user_id=7777,
-        chat_id=555,
-        meeting_link="https://us06web.zoom.us/j/777888999",
-    )
-
-    user = session.query(User).filter_by(telegram_user_id=7777).one()
-    profile = session.query(LearningProfile).filter_by(teacher_user_id=user.id, name="Test Student").one()
-    subscription = session.query(ZoomMeetingSubscription).filter_by(user_id=user.id, meeting_id="777888999").one()
-    assert subscription.learning_profile_id == profile.id
-    assert "Профиль: Test Student" in gateway.sent_messages[0][1]
-
-
-async def test_add_zoom_meeting_returns_help_for_unknown_learning_profile():
-    session = make_session()
-    gateway = FakeTelegramGateway()
-    service = TelegramCommandService(session=session, gateway=gateway, settings=make_settings())
-
-    await service.handle_add_zoom_meeting(
-        telegram_user_id=1001,
-        chat_id=555,
-        meeting_link="https://us06web.zoom.us/j/777888999 | Missing Profile",
-    )
-
-    assert session.query(ZoomMeetingSubscription).count() == 0
-    assert gateway.sent_messages == [(555, "Учебный профиль не найден: Missing Profile")]
-
-
-async def test_add_zoom_meeting_rejects_invalid_link():
-    session = make_session()
-    gateway = FakeTelegramGateway()
-    service = TelegramCommandService(session=session, gateway=gateway, settings=make_settings())
-
-    await service.handle_add_zoom_meeting(telegram_user_id=1001, chat_id=555, meeting_link="not-a-zoom-link")
-
-    assert session.query(ZoomMeetingSubscription).count() == 0
-    assert "Пришлите ссылку Zoom" in gateway.sent_messages[0][1]
-
-

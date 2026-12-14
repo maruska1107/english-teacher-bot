@@ -27,13 +27,13 @@ logger = logging.getLogger(__name__)
 MENU_METHODS = {
     CABINET_BUTTON: "handle_cards",
     REPORT_BUTTON: "handle_last_report",
-    ADD_MEETING_BUTTON: "handle_prompt_meeting",
+    ADD_MEETING_BUTTON: "handle_meeting_cabinet",
     ZOOM_BUTTON: "handle_my_zoom",
     HELP_BUTTON: "handle_help",
 }
 CALLBACK_METHODS = {
     "ui:connect_zoom": "handle_connect_zoom",
-    "ui:add_meeting": "handle_prompt_meeting",
+    "ui:add_meeting": "handle_meeting_cabinet",
     "ui:my_zoom": "handle_my_zoom",
     "ui:ask_disconnect": "handle_ask_disconnect",
     "ui:disconnect_zoom": "handle_disconnect_zoom",
@@ -133,7 +133,7 @@ def build_telegram_application(settings: Settings | None = None) -> Application 
     application.add_handler(CallbackQueryHandler(_group_creation_callback_handler(settings), pattern="^group_create_"))
     application.add_handler(
         private_command(
-            "add_zoom_meeting", _text_command_handler("handle_add_zoom_meeting", settings),
+            "add_zoom_meeting", _command_handler("handle_meeting_cabinet", settings),
         )
     )
     application.add_handler(private_command("disconnect_zoom", _command_handler("handle_disconnect_zoom", settings)))
@@ -169,11 +169,8 @@ async def _invoke(
 async def _open_action(
     update: Update, context: ContextTypes.DEFAULT_TYPE, settings: Settings, method_name: str
 ) -> None:
-    context.user_data.pop("awaiting_meeting", None)
     context.user_data.pop("group_creation", None)
-    accepted = await _invoke(update, context, settings, method_name)
-    if method_name == "handle_prompt_meeting" and accepted:
-        context.user_data["awaiting_meeting"] = True
+    await _invoke(update, context, settings, method_name)
 
 
 def _menu_handler(settings: Settings) -> Callable[[Update, ContextTypes.DEFAULT_TYPE], Awaitable[None]]:
@@ -186,10 +183,6 @@ def _menu_handler(settings: Settings) -> Callable[[Update, ContextTypes.DEFAULT_
             await _open_action(update, context, settings, method_name)
         elif context.user_data.get("group_creation"):
             await _group_creation_text_handler(settings)(update, context)
-        elif context.user_data.get("awaiting_meeting"):
-            saved = await _invoke(update, context, settings, "handle_add_zoom_meeting", meeting_link=text)
-            if saved:
-                context.user_data.pop("awaiting_meeting", None)
         else:
             await _open_action(update, context, settings, "handle_menu")
 
@@ -220,7 +213,6 @@ def _start_handler(settings: Settings) -> Callable[[Update, ContextTypes.DEFAULT
         if update.effective_user is None or update.effective_chat is None:
             return
 
-        context.user_data.pop("awaiting_meeting", None)
         context.user_data.pop("group_creation", None)
         with SessionLocal() as session:
             service = TelegramCommandService(
@@ -334,17 +326,11 @@ def _command_handler(
 
 
 def _text_command_handler(
-    method_name: str, settings: Settings, text_parameter_name: str = "meeting_link"
+    method_name: str, settings: Settings, text_parameter_name: str,
 ) -> Callable[[Update, ContextTypes.DEFAULT_TYPE], Awaitable[None]]:
     async def handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-        meeting_link = " ".join(context.args or [])
-        if not meeting_link and text_parameter_name == "meeting_link":
-            await _open_action(update, context, settings, "handle_prompt_meeting")
-            return
-        context.user_data.pop("awaiting_meeting", None)
-        saved = await _invoke(update, context, settings, method_name, **{text_parameter_name: meeting_link})
-        if text_parameter_name == "meeting_link" and saved is False:
-            context.user_data["awaiting_meeting"] = True
+        text = " ".join(context.args or [])
+        await _invoke(update, context, settings, method_name, **{text_parameter_name: text})
 
     return handler
 
