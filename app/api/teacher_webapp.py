@@ -366,7 +366,7 @@ function renderHelp() {
       <div class="help-item"><span class="help-icon">${icon("users")}</span><div><h3>Добавьте ученика или группу</h3>
         <p>Откройте раздел «Ученики» и нажмите «Добавить». У группы есть общая ссылка для всех учеников.</p></div></div>
       <div class="help-item"><span class="help-icon">${icon("book")}</span><div><h3>Подключите уроки</h3>
-        <p>В «Настройках» ученика или группы подключите аккаунт ведущего. Вставьте ссылку на встречу и нажмите «Привязать Zoom».</p></div></div>
+        <p>Откройте ученика или группу и подключите аккаунт ведущего. В разделе Zoom выберите сохранённую встречу или вставьте ссылку на новую.</p></div></div>
       <div class="help-item"><span class="help-icon">${icon("book")}</span>
         <div>${document.getElementById("zoom-recording-help").innerHTML}</div></div>
       <div class="help-item"><span class="help-icon">${icon("check")}</span><div><h3>Проверьте и отправьте</h3>

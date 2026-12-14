@@ -100,7 +100,7 @@ def zoom_landing_page() -> str:
         <li>Open the Telegram bot.</li>
         <li>Send <code>/connect_zoom</code>.</li>
         <li>Authorize Zoom.</li>
-        <li>Add a specific Zoom meeting link in Telegram.</li>
+        <li>Add the Zoom meeting on the student or group page in the Telegram teacher cabinet.</li>
       </ol>
 
       <a class="button" href="https://t.me/EnglishTutorHelperAIBot" rel="noopener noreferrer">
@@ -284,7 +284,7 @@ def support() -> str:
         <li><code>/connect_zoom</code> — connect your Zoom account.</li>
         <li><code>/disconnect_zoom</code> — remove the Zoom connection.</li>
         <li><code>/status</code> — check connection status.</li>
-        <li><code>/add_zoom_meeting &lt;link&gt;</code> — add a Zoom meeting for analysis.</li>
+        <li>In the teacher cabinet, open a student or group to add a Zoom meeting for analysis.</li>
       </ul>
         """,
     )
@@ -334,7 +334,7 @@ def documentation() -> str:
       <h3>Add a Zoom meeting</h3>
       <ol>
         <li>Copy the Zoom meeting link for the lesson you want to process.</li>
-        <li>In Telegram, send <code>/add_zoom_meeting &lt;Zoom meeting link&gt;</code>.</li>
+        <li>Open the student or group in the Telegram teacher cabinet and add the meeting under Zoom.</li>
         <li>The app will use the connected Zoom account to access available data for that specific meeting.</li>
       </ol>
 
@@ -360,7 +360,7 @@ def documentation() -> str:
       <h2>Troubleshooting</h2>
       <ul>
         <li>If Zoom is not connected, send <code>/connect_zoom</code> again in Telegram.</li>
-        <li>If the meeting is not processed, check that the exact Zoom meeting link was added in Telegram.</li>
+        <li>If the meeting is not processed, check the linked meeting on the student or group page.</li>
         <li>If lesson data is unavailable, check that the connected Zoom account has access to the meeting data.</li>
         <li>
           If transcript-based reports are missing, check that cloud recording and audio transcription are enabled.

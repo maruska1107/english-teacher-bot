@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.db.session import get_db_session
 from app.services.lesson_processing import LessonProcessingService
-from app.telegram.keyboards import next_step
 from app.telegram.messages import ZOOM_CONNECTED_TEXT, ZOOM_CONNECTED_WEBAPP_TEXT
 from app.telegram.notifier import TelegramBotNotifier, TelegramNotifierProtocol
 from app.zoom.oauth import ZoomOAuthClient, ZoomOAuthClientProtocol, ZoomOAuthService
@@ -53,7 +52,7 @@ async def zoom_oauth_callback(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid or expired OAuth state",
         ) from exc
-    await notifier.send_message(token.user.telegram_user_id, ZOOM_CONNECTED_TEXT, reply_markup=next_step(True))
+    await notifier.send_message(token.user.telegram_user_id, ZOOM_CONNECTED_TEXT)
     await notifier.send_webapp_button(
         token.user.telegram_user_id,
         ZOOM_CONNECTED_WEBAPP_TEXT,

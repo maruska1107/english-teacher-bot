@@ -61,12 +61,11 @@ async def test_start_displays_cabinet_and_menu_for_connected_teacher(menu_env):
     greeting, next_action = context.bot.send_message.call_args_list
     keyboard = greeting.kwargs["reply_markup"]
     assert [[button.text for button in row] for row in keyboard.keyboard] == [
-        [REPORT_BUTTON, ADD_MEETING_BUTTON], [ZOOM_BUTTON, HELP_BUTTON],
+        [REPORT_BUTTON], [ZOOM_BUTTON, HELP_BUTTON],
     ]
     assert keyboard.resize_keyboard and keyboard.is_persistent
-    assert next_action.kwargs["reply_markup"].inline_keyboard[1][0].web_app.url == "https://englishtutorai.ru/teacher/cards"
+    assert next_action.kwargs["reply_markup"].inline_keyboard[0][0].web_app.url == "https://englishtutorai.ru/teacher/cards"
     assert next_action.kwargs["text"] == START_MEETING_TEXT
-    assert next_action.kwargs["reply_markup"].inline_keyboard[0][0].callback_data == "ui:add_meeting"
 
 
 async def test_start_registers_persistent_cabinet_for_the_private_teacher_chat(menu_env):
@@ -83,33 +82,23 @@ async def test_start_registers_persistent_cabinet_for_the_private_teacher_chat(m
     assert params["menu_button"].web_app.url == "https://englishtutorai.ru/cabinet"
 
 
-async def test_meeting_button_retries_invalid_link_then_saves_only_for_sender(menu_env):
+@pytest.mark.parametrize("entry", ["menu", "callback", "command"])
+async def test_legacy_meeting_entries_open_cabinet_without_saving_link(menu_env, entry):
     factory, settings, context = menu_env
-    handler = application._menu_handler(settings)
-    await handler(update(ADD_MEETING_BUTTON), context)
-    assert context.user_data["awaiting_meeting"] is True
-    await handler(update("ошибка"), context)
-    assert context.user_data["awaiting_meeting"] is True
-    with factory() as session:
-        assert session.query(ZoomMeetingSubscription).count() == 0
+    if entry == "menu":
+        await application._menu_handler(settings)(update(ADD_MEETING_BUTTON), context)
+    elif entry == "callback":
+        await application._callback_handler(settings)(update(callback="ui:add_meeting"), context)
+    else:
+        settings.telegram_bot_token = Settings(telegram_bot_token="123:abc").telegram_bot_token
+        bot_app = application.build_telegram_application(settings)
+        command = next(h for h in bot_app.handlers[0] if "add_zoom_meeting" in getattr(h, "commands", ()))
+        context.args = ["https://zoom.us/j/123456789"]
+        await command.callback(update(), context)
 
-    await handler(update("https://us06web.zoom.us/j/987654321?pwd=test"), context)
-    assert "awaiting_meeting" not in context.user_data
-    with factory() as session:
-        subscription = session.query(ZoomMeetingSubscription).one()
-        teacher = session.get(User, subscription.user_id)
-        assert teacher.telegram_user_id == 1001
-        assert subscription.meeting_id == "987654321"
-
-
-@pytest.mark.parametrize("label", [CABINET_BUTTON, HELP_BUTTON, REPORT_BUTTON, ZOOM_BUTTON])
-async def test_menu_actions_cancel_pending_meeting_input(menu_env, label):
-    factory, settings, context = menu_env
-    handler = application._menu_handler(settings)
-    await handler(update(ADD_MEETING_BUTTON), context)
-    await handler(update(label), context)
-    assert "awaiting_meeting" not in context.user_data
-    await handler(update("https://zoom.us/j/123456789"), context)
+    button = context.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard[0][0]
+    assert button.web_app.url == "https://englishtutorai.ru/teacher/cards"
+    await application._menu_handler(settings)(update("https://zoom.us/j/123456789"), context)
     with factory() as session:
         assert session.query(ZoomMeetingSubscription).count() == 0
 
@@ -154,18 +143,6 @@ async def test_disconnect_button_requires_confirmation_and_preserves_other_teach
     with factory() as session:
         remaining = session.query(ZoomToken).one()
         assert session.get(User, remaining.user_id).telegram_user_id == 1002
-
-
-async def test_add_meeting_callback_and_commands_control_pending_state(menu_env):
-    _, settings, context = menu_env
-    await application._callback_handler(settings)(update(callback="ui:add_meeting"), context)
-    assert context.user_data["awaiting_meeting"] is True
-    await application._command_handler("handle_start", settings)(update(), context)
-    assert "awaiting_meeting" not in context.user_data
-    await application._text_command_handler("handle_add_zoom_meeting", settings)(update(), context)
-    assert context.user_data["awaiting_meeting"] is True
-    await application._command_handler("handle_menu", settings)(update(), context)
-    assert "awaiting_meeting" not in context.user_data
 
 
 async def test_each_reply_button_rejects_unknown_teacher(menu_env):

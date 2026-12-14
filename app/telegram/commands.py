@@ -30,14 +30,21 @@ from app.telegram.invites import (
     hash_invite_token,
     matches_group_invite,
 )
-from app.telegram.keyboards import disconnect_confirmation, main_menu, welcome_actions, zoom_menu
+from app.telegram.keyboards import (
+    CABINET_BUTTON,
+    CABINET_URL,
+    disconnect_confirmation,
+    main_menu,
+    welcome_actions,
+    zoom_menu,
+)
 from app.telegram.lesson_reports import send_lesson_report
 from app.telegram.messages import (
     ACCESS_DENIED_TEMPLATE,
     ADMIN_ONLY_TEXT,
     CARD_REVIEW_WEBAPP_TEXT,
     HELP_TEXT,
-    MEETING_PROMPT_TEXT,
+    MEETING_CABINET_TEXT,
     MENU_TEXT,
     NO_ERRORS_TEXT,
     NO_REPORTS_TEXT,
@@ -47,10 +54,8 @@ from app.telegram.messages import (
     STUDENT_CARDS_WEBAPP_TEXT,
     ZOOM_CONNECT_NOT_READY_TEXT,
     ZOOM_DISCONNECTED_TEXT,
-    ZOOM_MEETING_SUBSCRIBED_TEMPLATE,
 )
 from app.telegram.webapp_links import STUDENT_WEBAPP_URL, TEACHER_DEMO_URL
-from app.zoom.meeting_links import extract_zoom_meeting_id
 from app.zoom.oauth import ZoomOAuthService
 
 
@@ -156,16 +161,15 @@ class TelegramCommandService:
             f"Обработано уроков: {count}\n\n"
         )
         text += (
-            "Добавьте конференцию, чтобы получать отчёты по её урокам."
+            "Чтобы получать отчёты, добавьте встречу на странице ученика или группы."
             if connected else "Подключите свой Zoom кнопкой ниже."
         )
         await self.gateway.send_message(chat_id, text, reply_markup=zoom_menu(connected))
 
-    async def handle_prompt_meeting(self, telegram_user_id: int, chat_id: int) -> bool:
+    async def handle_meeting_cabinet(self, telegram_user_id: int, chat_id: int) -> None:
         if not await self._ensure_allowed_teacher(telegram_user_id, chat_id):
-            return False
-        await self.gateway.send_message(chat_id, MEETING_PROMPT_TEXT, reply_markup=main_menu())
-        return True
+            return
+        await self.gateway.send_webapp_button(chat_id, MEETING_CABINET_TEXT, CABINET_BUTTON, CABINET_URL)
 
     async def handle_ask_disconnect(self, telegram_user_id: int, chat_id: int) -> None:
         if not await self._ensure_allowed_teacher(telegram_user_id, chat_id):
@@ -203,52 +207,6 @@ class TelegramCommandService:
             )
             return
         await self.handle_connect_zoom(telegram_user_id=telegram_user_id, chat_id=chat_id)
-
-    async def handle_add_zoom_meeting(
-        self, telegram_user_id: int, chat_id: int, meeting_link: str = "",
-    ) -> bool | None:
-        if not await self._ensure_allowed_teacher(telegram_user_id, chat_id):
-            return None
-        meeting_url, profile_name = self._parse_meeting_profile_spec(meeting_link)
-        meeting_id = extract_zoom_meeting_id(meeting_url)
-        if meeting_id is None:
-            await self.gateway.send_message(
-                chat_id,
-                "Не получилось распознать ссылку.\n\n"
-                "Пришлите ссылку Zoom ещё раз, например:\nhttps://us06web.zoom.us/j/123456789\n\n"
-                "Или нажмите другую кнопку меню.",
-                reply_markup=main_menu(),
-            )
-            return False
-        user = self.users.get_by_telegram_id(telegram_user_id)
-        assert user is not None
-        learning_profile_id = None
-        if profile_name is not None:
-            profile = self.learning_profiles.get_by_teacher_and_name(user.id, profile_name)
-            if profile is None:
-                await self.gateway.send_message(chat_id, f"Учебный профиль не найден: {profile_name}")
-                return False
-            learning_profile_id = profile.id
-        elif self.settings.zoom_review_access_enabled:
-            profile = self._default_review_profile(user.id)
-            learning_profile_id = profile.id
-            profile_name = profile.name
-        else:
-            existing = self.zoom_meeting_subscriptions.active_for_user_and_meeting(user.id, meeting_id)
-            if existing is not None:
-                learning_profile_id = existing.learning_profile_id
-        self.zoom_meeting_subscriptions.upsert_for_user(
-            user_id=user.id,
-            meeting_id=meeting_id,
-            meeting_url=meeting_url.strip(),
-            learning_profile_id=learning_profile_id,
-        )
-        self.session.commit()
-        message = ZOOM_MEETING_SUBSCRIBED_TEMPLATE.format(meeting_id=meeting_id)
-        if profile_name is not None:
-            message = f"{message}\n\nПрофиль: {profile_name}"
-        await self.gateway.send_message(chat_id, message)
-        return True
 
     async def handle_add_student(self, telegram_user_id: int, chat_id: int, student_name: str = "") -> None:
         if not await self._ensure_allowed_teacher(telegram_user_id, chat_id):
@@ -357,8 +315,7 @@ class TelegramCommandService:
             "Ученики:\n"
             + "\n".join(member_lines)
             + f"\n\n{invitation}"
-            + "\n\nСледующий шаг:\n"
-            f"добавьте Zoom-ссылку для этой группы:\n/add_zoom_meeting ссылка | {profile.name}",
+            + "\n\nЧтобы добавить встречу, откройте страницу группы в кабинете.",
         )
 
     async def handle_demo_lesson(self, telegram_user_id: int, chat_id: int) -> None:
@@ -608,13 +565,6 @@ class TelegramCommandService:
                 seen_names.add(name)
         return member_names
 
-    def _parse_meeting_profile_spec(self, meeting_link: str) -> tuple[str, str | None]:
-        if "|" not in meeting_link:
-            return meeting_link.strip(), None
-        meeting_url, profile_name = meeting_link.split("|", 1)
-        normalized_profile_name = profile_name.strip()
-        return meeting_url.strip(), normalized_profile_name or None
-
     async def _handle_group_invite_start(
         self, telegram_user_id: int, chat_id: int, payload: str, display_name: str,
     ) -> bool:
@@ -723,16 +673,6 @@ class TelegramCommandService:
             or self.zoom_meeting_subscriptions.count_active_for_user(teacher.id)
             or self.learning_profiles.get_first_for_teacher(teacher.id)
         )
-
-    def _default_review_profile(self, teacher_user_id: int) -> LearningProfile:
-        profiles = self.learning_profiles.list_for_teacher(teacher_user_id)
-        if profiles:
-            return profiles[0]
-        profile, _student = self.learning_profiles.create_individual_profile(
-            teacher_user_id=teacher_user_id,
-            student_name="Test Student",
-        )
-        return profile
 
     async def _send_access_denied(self, chat_id: int, telegram_user_id: int) -> None:
         if self.settings.public_teacher_registration_enabled:
