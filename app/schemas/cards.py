@@ -1,7 +1,16 @@
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import AnyUrl, BaseModel, Field, StringConstraints, TypeAdapter, ValidationError, field_validator
+from pydantic import (
+    AnyUrl,
+    BaseModel,
+    Field,
+    StringConstraints,
+    TypeAdapter,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 ImageId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 HttpsUrl = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)]
@@ -128,6 +137,7 @@ class TeacherProfileMemberRead(BaseModel):
 class TeacherProfileSettingsRead(BaseModel):
     zoom_connected: bool
     zoom_meeting_ids: list[str]
+    zoom_available_meeting_ids: list[str] = Field(default_factory=list)
     students: list[TeacherProfileMemberRead]
     group_invite_link: str | None = None
 
@@ -137,7 +147,14 @@ class TeacherGroupInviteRead(BaseModel):
 
 
 class TeacherProfileZoomRequest(BaseModel):
-    meeting_url: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)]
+    meeting_url: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)] | None = None
+    meeting_id: Annotated[str, StringConstraints(pattern=r"^[0-9]{6,64}$")] | None = None
+
+    @model_validator(mode="after")
+    def require_one_meeting_source(self) -> Self:
+        if (self.meeting_url is None) == (self.meeting_id is None):
+            raise ValueError("Выберите сохранённую конференцию или укажите ссылку Zoom")
+        return self
 
 
 class TeacherZoomAuthorizationRead(BaseModel):

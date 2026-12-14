@@ -212,17 +212,19 @@ def create_card_profile(
 
 
 def _profile_settings(session: Session, profile: LearningProfile, settings: Settings) -> TeacherProfileSettingsRead:
-    subscriptions = session.scalars(
-        select(ZoomMeetingSubscription.meeting_id).where(
+    subscriptions = session.execute(
+        select(ZoomMeetingSubscription.meeting_id, ZoomMeetingSubscription.learning_profile_id).where(
             ZoomMeetingSubscription.user_id == profile.teacher_user_id,
-            ZoomMeetingSubscription.learning_profile_id == profile.id,
             ZoomMeetingSubscription.is_active.is_(True),
+            (ZoomMeetingSubscription.learning_profile_id == profile.id)
+            | ZoomMeetingSubscription.learning_profile_id.is_(None),
         ).order_by(ZoomMeetingSubscription.id)
-    )
+    ).all()
     members = sorted(profile.memberships, key=lambda member: (member.student.name.casefold(), member.student.id))
     return TeacherProfileSettingsRead(
         zoom_connected=LessonRepository(session).has_zoom_connection(profile.teacher_user_id),
-        zoom_meeting_ids=list(subscriptions),
+        zoom_meeting_ids=[meeting_id for meeting_id, profile_id in subscriptions if profile_id == profile.id],
+        zoom_available_meeting_ids=[meeting_id for meeting_id, profile_id in subscriptions if profile_id is None],
         group_invite_link=build_group_invite_link(settings, profile),
         students=[TeacherProfileMemberRead(
             id=member.student.id, name=member.student.name,
@@ -287,7 +289,7 @@ def attach_profile_zoom(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> TeacherProfileSettingsRead:
     profile = get_teacher_profile_or_404(session, teacher, profile_id)
-    meeting_id = extract_zoom_meeting_id(payload.meeting_url)
+    meeting_id = extract_zoom_meeting_id(payload.meeting_url) if payload.meeting_url is not None else payload.meeting_id
     if meeting_id is None:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Проверьте ссылку Zoom")
     repository = ZoomMeetingSubscriptionRepository(session)
@@ -295,7 +297,12 @@ def attach_profile_zoom(
     existing = repository.active_for_user_and_meeting(teacher.id, meeting_id, lock=True)
     if existing is not None and existing.learning_profile_id not in {None, profile.id}:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Эта конференция привязана к другому профилю")
-    repository.upsert_for_user(teacher.id, meeting_id, payload.meeting_url, profile.id)
+    if payload.meeting_url is not None:
+        repository.upsert_for_user(teacher.id, meeting_id, payload.meeting_url, profile.id)
+    elif existing is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Сохранённая конференция не найдена")
+    else:
+        existing.learning_profile_id = profile.id
     session.execute(update(Lesson).where(
         Lesson.teacher_user_id == teacher.id,
         Lesson.meeting_id == meeting_id,

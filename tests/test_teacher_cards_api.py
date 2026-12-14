@@ -12,7 +12,7 @@ from app.core.config import Settings, get_settings
 from app.db.base import Base
 from app.db.session import get_db_session
 from app.main import create_app
-from app.models import LearningProfile, Student, User, VocabularyCard
+from app.models import LearningProfile, Lesson, Student, User, VocabularyCard, ZoomMeetingSubscription
 from app.schemas.cards import CardImageCandidate
 from app.services.openverse_images import (
     OpenverseOperationResult,
@@ -103,6 +103,53 @@ def seed_teacher_profile_and_cards(session: Session) -> tuple[User, LearningProf
     session.commit()
     return teacher, profile, draft_card, published_card
 
+
+def test_teacher_can_attach_only_their_own_saved_zoom_meeting():
+    session = make_session()
+    teacher, profile, _, _ = seed_teacher_profile_and_cards(session)
+    other_teacher = User(telegram_user_id=2002, role="teacher", is_active=True)
+    other_group = LearningProfile(teacher_user_id=teacher.id, name="Other group", profile_type="group")
+    session.add_all([other_teacher, other_group])
+    session.flush()
+    saved_url = "https://zoom.us/j/123456789?pwd=test-password"
+    saved = ZoomMeetingSubscription(user_id=teacher.id, meeting_id="123456789", meeting_url=saved_url)
+    session.add_all([
+        saved,
+        ZoomMeetingSubscription(user_id=other_teacher.id, meeting_id="234567890", meeting_url="https://zoom.us/"),
+        ZoomMeetingSubscription(
+            user_id=teacher.id, meeting_id="345678901", meeting_url="https://zoom.us/", is_active=False,
+        ),
+        ZoomMeetingSubscription(
+            user_id=teacher.id, meeting_id="456789012", meeting_url="https://zoom.us/",
+            learning_profile_id=other_group.id,
+        ),
+    ])
+    lesson = Lesson(teacher_user_id=teacher.id, meeting_id=saved.meeting_id, meeting_uuid="pending-picker")
+    session.add(lesson)
+    session.commit()
+    client = make_client(session)
+    headers = {"x-telegram-init-data": signed_init_data(1001)}
+    url = f"/api/teacher/card-profiles/{profile.id}"
+
+    response = client.get(f"{url}/settings", headers=headers)
+    assert response.status_code == 200
+    assert response.json()["zoom_available_meeting_ids"] == [saved.meeting_id]
+    assert saved_url not in response.text
+
+    for unavailable_id in ("234567890", "345678901"):
+        assert client.put(f"{url}/zoom", headers=headers, json={"meeting_id": unavailable_id}).status_code == 404
+    assert client.put(f"{url}/zoom", headers=headers, json={"meeting_id": "456789012"}).status_code == 409
+
+    response = client.put(f"{url}/zoom", headers=headers, json={"meeting_id": saved.meeting_id})
+    assert response.status_code == 200
+    assert response.json()["zoom_available_meeting_ids"] == []
+    assert response.json()["zoom_meeting_ids"] == [saved.meeting_id]
+    assert saved.meeting_url == saved_url
+    assert lesson.learning_profile_id == profile.id
+
+    response = client.put(f"{url}/zoom", headers=headers, json={"meeting_url": "https://zoom.us/j/987654321"})
+    assert response.status_code == 200
+    assert response.json()["zoom_meeting_ids"] == [saved.meeting_id, "987654321"]
 
 def test_teacher_can_list_draft_cards_for_profile():
     session = make_session()
