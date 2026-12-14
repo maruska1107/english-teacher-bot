@@ -56,7 +56,7 @@ function renderGroupOverview() {
       ${!zoomConnected ? `<p class="readonly-line">Аккаунт Zoom ещё не подключён.</p>
         <button type="button" class="ghost section-add" data-action="connect-zoom">Подключить Zoom</button>
         ${zoomConnectionHint}` : ''}
-      <details class="group-zoom-details">
+      <details class="group-zoom-details" ${profileSettings.zoom_available_meeting_ids?.length ? 'open' : ''}>
         <summary class="secondary">${meetings.length ? 'Добавить встречу' : 'Привязать встречу'}</summary>
         ${profileZoomFormTemplate('Привязать')}
       </details>
@@ -88,9 +88,21 @@ function groupInviteSettingsTemplate() {
 }
 
 function profileZoomFormTemplate(buttonLabel) {
-  return `<form id="profile-zoom-form"><label for="profile-zoom-link">Ссылка на конференцию</label>
+  const savedMeetings = profileSettings.zoom_available_meeting_ids || [];
+  const linkForm = `<form data-profile-zoom><label for="profile-zoom-link">Ссылка на конференцию</label>
     <input id="profile-zoom-link" name="zoom_link" placeholder="https://zoom.us/j/…" inputmode="url" maxlength="2048" required>
     <div class="actions"><button type="submit" class="primary">${buttonLabel}</button></div></form>`;
+  if (!savedMeetings.length) return linkForm;
+
+  const options = savedMeetings.map(id => `<option value="${escapeHtml(id)}">Конференция ${escapeHtml(id)}</option>`);
+  return `<form data-profile-zoom>
+    <label for="profile-zoom-meeting">Сохранённая конференция</label>
+    <select id="profile-zoom-meeting" name="meeting_id" required>
+      <option value="" disabled selected>Выберите конференцию</option>${options.join('')}
+    </select>
+    <div class="actions"><button type="submit" class="primary">${buttonLabel}</button></div>
+  </form>
+  <details class="group-zoom-details"><summary class="secondary">Добавить по ссылке</summary>${linkForm}</details>`;
 }
 
 function renderProfileSettings() {
@@ -124,20 +136,21 @@ function profileSettingsNotice(text) {
 
 detailEl.addEventListener('submit', async event => {
   const form = event.target;
-  if (form.id !== 'profile-zoom-form') return;
+  if (!form.matches('form[data-profile-zoom]')) return;
   event.preventDefault();
   const request = profileRequestVersion;
   const button = form.querySelector('button');
-  const meetingUrl = form.elements.zoom_link.value.trim();
+  const savedMeeting = form.elements.namedItem('meeting_id');
+  const payload = savedMeeting ? { meeting_id: savedMeeting.value } : { meeting_url: form.elements.zoom_link.value.trim() };
   button.disabled = true;
   try {
     const data = await api(`${profileApi}/${selectedProfile.id}/zoom`, {
-      method: 'PUT', body: JSON.stringify({ meeting_url: meetingUrl }),
+      method: 'PUT', body: JSON.stringify(payload),
     });
     if (request !== profileRequestVersion) return;
     profileSettings = data;
     renderSelectedProfile();
-    if (selectedStudentTab === 'settings') profileSettingsNotice('Конференция привязана.');
+    profileSettingsNotice('Конференция привязана.');
   } catch (error) {
     if (request === profileRequestVersion) profileSettingsNotice(error.message);
   } finally {
