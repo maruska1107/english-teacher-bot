@@ -187,7 +187,10 @@ textarea { min-height: 86px; resize: vertical; }
 }
 .review-track::-webkit-scrollbar, .review-dots::-webkit-scrollbar { display: none; }
 .review-track .hero-panel { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; display: flex; flex-direction: column; }
-.review-track .hero-info { flex: 1; }
+.review-track .hero-info { flex: 1 0 auto; }
+.review-track .hero-info > div { align-self: start; }
+.review-track .hero-action { flex: none; margin-top: auto; }
+.review-track .hero-action:active:not(:disabled) { transform: none; }
 .review-dots {
   position: relative; display: flex; width: fit-content; max-width: 100%; margin: 3px auto 0;
   overflow-x: auto; scrollbar-width: none;
