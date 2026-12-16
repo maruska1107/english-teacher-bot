@@ -248,11 +248,11 @@ textarea { min-height: 86px; resize: vertical; }
 .profile-tabs > button { min-height: 44px; }
 .profile-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .profile-title-row h2 { min-width: 0; margin: 0; }
-.student-workspace button.group-icon {
+:is(.student-workspace, .section-heading) button.group-icon {
   display: inline-grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px;
   padding: 0; border: 0; border-radius: 12px; color: var(--primary-soft-text); background: transparent;
 }
-.student-workspace button.group-icon:is(:hover, :focus-visible, :active, [aria-pressed="true"]) {
+:is(.student-workspace, .section-heading) button.group-icon:is(:hover, :focus-visible, :active, [aria-pressed="true"]) {
   background: var(--primary-soft);
 }
 .group-overview-section { margin: 0 0 16px; padding: 0 0 16px; border-bottom: 1px solid var(--border); }
@@ -448,7 +448,7 @@ function icon(name) {
 }
 
 function sectionHeading(title, subtitle, action = "") {
-  return `<header class="section-heading"><div><h1>${title}</h1><p>${subtitle}</p></div>${action}</header>`;
+  return `<header class="section-heading"><div><h1>${title}</h1>${subtitle ? `<p>${subtitle}</p>` : ""}</div>${action}</header>`;
 }
 
 function emptyState(title, text, action = "", symbol = "users") {

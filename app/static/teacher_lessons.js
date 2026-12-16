@@ -65,11 +65,12 @@ function renderLessonHistory() {
     class="${filter === selected ? 'tab-active' : ''}" aria-pressed="${filter === selected}">
     <span>${title}</span>${filter === 'review' && pending ? `<span class="lesson-filter-count">${pending}</span>` : ''}
     </button>`).join('');
-  const refresh = '<button type="button" class="secondary section-add" data-action="refresh-lessons">Обновить</button>';
+  const refresh = `<button type="button" class="group-icon" data-action="refresh-lessons"
+    aria-label="Обновить список уроков" title="Обновить список уроков">${icon('refresh')}</button>`;
   const search = lessonHistory.length ? `<div class="search-field">${icon('search')}
     <input type="search" name="lesson_search" aria-label="Поиск по ученику или группе"
       placeholder="Ученик или группа" value="${escapeHtml(lessonSearch)}" autocomplete="off"></div>` : '';
-  reviewsEl.innerHTML = `${sectionHeading('Уроки', 'Разборы Zoom и история', refresh)}
+  reviewsEl.innerHTML = `${sectionHeading('Уроки', '', refresh)}
     <div class="tabs lesson-filters" aria-label="Статус урока">${tabs}</div>${search}
     <div id="lesson-history-results" aria-live="polite">${lessonHistoryResults()}</div>`;
 }
