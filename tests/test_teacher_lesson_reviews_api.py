@@ -301,6 +301,9 @@ def test_group_preview_saves_edits_and_publishes_to_all_members():
     base = f"/api/teacher/lesson-reviews/{lesson.id}"
     detail = client.get(base, headers=headers).json()
     assert detail["profile_name"] == "Speaking B1"
+    history_url = "/api/teacher/lesson-reviews/history"
+    row = client.get(history_url, headers=headers).json()["lessons"][0]
+    assert row["title"] == detail["title"] != ""
     assert [(row["name"], row["telegram_connected"]) for row in detail["recipients"]] == [
         ("Аня", True), ("Катя", False),
     ]
@@ -313,6 +316,7 @@ def test_group_preview_saves_edits_and_publishes_to_all_members():
     updated = client.patch(f"{base}/draft", headers=headers, json=edits)
     assert updated.status_code == 200
     assert client.get(base, headers=headers).json()["cards"][0]["term"] == "trip"
+    assert client.get(history_url, headers=headers).json()["lessons"][0]["title"] == edits["summary_text"]
     published = client.post(f"{base}/confirm", headers=headers)
     assert published.status_code == 200
     assert published.json()["unlinked_count"] == 1

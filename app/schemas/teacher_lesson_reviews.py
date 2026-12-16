@@ -70,6 +70,7 @@ class LessonReviewDraftUpdate(LessonReviewContent):
 
 
 class TeacherLessonInfo(BaseModel):
+    title: str = ""
     lesson_id: int
     profile_id: int | None
     profile_name: str | None
@@ -83,6 +84,5 @@ class TeacherLessonHistory(BaseModel):
 
 
 class TeacherLessonDetail(TeacherLessonInfo, LessonReviewContent):
-    title: str = ""
     cards: list[VocabularyCardRead]
     recipients: list[LessonReviewRecipient]

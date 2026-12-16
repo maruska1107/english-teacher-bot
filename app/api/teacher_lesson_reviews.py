@@ -187,6 +187,19 @@ def _review_to_response(session: Session, analysis: LessonAnalysis) -> TeacherLe
     )
 
 
+def _lesson_title(lesson: Lesson) -> str:
+    if lesson.review_draft is not None:
+        summary = str(lesson.review_draft.get("summary_text") or "")
+    else:
+        summary = _summary_text(lesson.analysis) if lesson.analysis else ""
+    analysis = _analysis_data(lesson.analysis) if lesson.analysis else {}
+    title = str(analysis.get("title") or "")
+    original = " ".join(str(analysis.get("summary") or "").split())
+    if not original.startswith(" ".join(summary.split()).rstrip("…")) or not summary.strip():
+        title = ""
+    return lesson_title(title, summary)
+
+
 def _lesson_info(session: Session, lesson: Lesson) -> TeacherLessonInfo:
     if _is_published(session, lesson):
         phase = "sent"
@@ -208,6 +221,7 @@ def _lesson_info(session: Session, lesson: Lesson) -> TeacherLessonInfo:
         meeting_id=lesson.meeting_id,
         lesson_at=lesson_at if lesson_at.tzinfo else lesson_at.replace(tzinfo=UTC),
         status=phase,
+        title=_lesson_title(lesson),
     )
 
 
@@ -231,15 +245,9 @@ def _lesson_detail(session: Session, lesson: Lesson) -> TeacherLessonDetail:
             for student in students
         ]
     content = _review_content(lesson)
-    analysis = _analysis_data(lesson.analysis) if lesson.analysis else {}
-    title = str(analysis.get("title") or "")
-    original = " ".join(str(analysis.get("summary") or "").split())
-    if not original.startswith(" ".join(content.summary_text.split()).rstrip("…")) or not content.summary_text.strip():
-        title = ""
     return TeacherLessonDetail(
         **info.model_dump(),
         **content.model_dump(),
-        title=lesson_title(title, content.summary_text),
         cards=[_card_to_response(card) for card in cards],
         recipients=recipients,
     )

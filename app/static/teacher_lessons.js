@@ -18,11 +18,13 @@ let lessonFilter = null;
 let lessonSearch = '';
 let lessonOrigin = null;
 
-function lessonDate(value) {
+function lessonDate(value, compact = false) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('ru-RU', {
+  if (Number.isNaN(date.getTime())) return '';
+  const format = compact ? {dateStyle: 'short', timeStyle: 'short'} : {
     day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
-  });
+  };
+  return date.toLocaleString('ru-RU', format);
 }
 
 function lessonName(lesson) {
@@ -33,8 +35,8 @@ function lessonListTemplate(lessons) {
   if (!lessons.length) return '<div class="empty">В этом списке пока нет уроков.</div>';
   return `<div class="profile-list">${lessons.map(lesson => `
     <button type="button" class="profile-card lesson-row" data-open-lesson="${lesson.lesson_id}">
-      <span class="profile-info"><strong>${escapeHtml(lessonName(lesson))}</strong>
-        <span>${escapeHtml(lessonDate(lesson.lesson_at))}</span></span>
+      <span class="profile-info"><strong>${escapeHtml(lesson.title?.trim() || 'Урок без темы')}</strong>
+        <span>${escapeHtml(lessonName(lesson))} · ${escapeHtml(lessonDate(lesson.lesson_at, true))}</span></span>
       <span class="badge ${lesson.status === 'review' ? 'badge-new' : 'badge-muted'}">${lessonPhases[lesson.status].label}</span>
       ${icon('chevron')}
     </button>`).join('')}</div>`;
