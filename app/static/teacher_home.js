@@ -34,8 +34,6 @@ async function renderTeacherHome() {
   dashboard.innerHTML = `<h1>Мои уроки</h1>${hero}
     <h2 class="group-title">${groups.length ? "Мои группы" : "Мои ученики"}</h2>
     ${roster.reason ? '<button class="outline-action" data-go="retry">Загрузить учеников ещё раз</button>' : rows}
-    ${entries.length > 3 || !entries.length || profiles.length > entries.length
-      ? '<button class="outline-action" data-go="everyone">Ученики и группы</button>' : ""}
     <button class="outline-action" data-go="${groups.length || !profiles.length ? "group" : "individual"}">＋ ${add}</button>`;
   if (!lesson || !["review","sent"].includes(lesson.status)) return;
   // Only the detail response includes the topic. The lesson stays usable if this read fails.
@@ -54,7 +52,6 @@ dashboard.addEventListener("click", event => {
   if (action === "retry") return renderTeacherHome();
   if (action === "guide") return renderHelp();
   if (action.startsWith("lesson-")) return openLesson(Number(action.slice(7)));
-  if (action === "everyone") return topTabsEl.querySelector('[data-main-section="profiles"]').click();
   setActiveMainSection("profiles");
   if (action.startsWith("profile-")) return openProfile(Number(action.slice(8)));
   profileFormOpen = true;

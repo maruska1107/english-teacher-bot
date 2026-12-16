@@ -525,8 +525,8 @@ function renderProfiles() {
   const search = profiles.length && !profileFormOpen
     ? `<div class="search-field">${icon("search")}<input type="search" name="profile_search"
         aria-label="Найти ученика или группу" placeholder="Найти ученика или группу" value="${escapeHtml(profileSearch)}"></div>` : "";
-  const list = profiles.length ? `<div class="profile-list" id="profile-list">${filteredProfilesTemplate()}</div>`
-    : profileFormOpen ? "" : emptyState("Начните с ученика или группы",
+  const list = profileFormOpen ? "" : profiles.length ? `<div class="profile-list" id="profile-list">${filteredProfilesTemplate()}</div>`
+    : emptyState("Начните с ученика или группы",
       "Пригласите учеников в Telegram и привяжите встречу для разбора урока.",
       `<div class="actions empty-profile-actions">
         <button type="button" class="primary" data-action="show-profile-form" data-profile-type="group">Создать группу</button>
@@ -1225,6 +1225,7 @@ topTabsEl.addEventListener("click", async (event) => {
   if (button.dataset.mainSection === "profiles") {
     setActiveMainSection("profiles");
     profileSearch = "";
+    profileFormOpen = false;
     await loadProfiles();
     return;
   }
