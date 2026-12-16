@@ -1,5 +1,9 @@
 [hidden] { display: none !important; }
-html { scrollbar-gutter: auto; }
+/* Reserve the same width when changing between short and scrollable tabs. */
+html { overflow-y: scroll; }
+@supports (scrollbar-gutter: stable) {
+  html { overflow-y: auto; scrollbar-gutter: stable; }
+}
 body { overflow-y: auto; }
 .page, .studying .page { padding: 18px 15px calc(110px + env(safe-area-inset-bottom)); }
 .cabinet-header, .theme-field, .quick-link, .deck-title { display:flex; align-items:center; gap:10px; }
