@@ -181,6 +181,30 @@ textarea { min-height: 86px; resize: vertical; }
 .help-link { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 47px; border-radius: 12px;
   padding: 12px; text-decoration: none; background: var(--primary-soft); color: var(--primary-soft-text); font-size: 14px; font-weight: 600; }
 .edvibe-homework-link { width: fit-content; margin: 10px 0 0; }
+.review-track {
+  display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain; scrollbar-width: none;
+}
+.review-track::-webkit-scrollbar, .review-dots::-webkit-scrollbar { display: none; }
+.review-track .hero-panel { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; display: flex; flex-direction: column; }
+.review-track .hero-info { flex: 1; }
+.review-dots {
+  position: relative; display: flex; width: fit-content; max-width: 100%; margin: 3px auto 0;
+  overflow-x: auto; scrollbar-width: none;
+}
+.review-dots button {
+  display: grid; place-items: center; flex: 0 0 26px; min-height: 32px;
+  background: transparent; padding: 0; border: 0; outline-offset: -3px;
+}
+.review-dots button::before {
+  content: ""; width: 7px; height: 7px; border-radius: 8px; background: var(--action); opacity: .3;
+}
+.review-dots button[aria-current="true"]::before { width: 18px; opacity: 1; }
+.review-carousel + .group-title { margin-top: 6px; }
+@media (prefers-reduced-motion: no-preference) {
+  .review-track { scroll-behavior: smooth; }
+  .review-dots button::before { transition: width .16s, opacity .16s; }
+}
 .lesson-row .profile-info strong, .lesson-row .profile-info span { display: block; overflow-wrap: anywhere; }
 .lesson-row > .badge { flex-shrink: 0; max-width: 46%; }
 .lesson-help { margin-bottom: 16px; }
