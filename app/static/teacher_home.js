@@ -22,7 +22,7 @@ async function renderTeacherHome() {
   const add = groups.length || !profiles.length ? "Добавить группу" : "Добавить ученика";
   let hero;
   if (lesson) {
-    const date = new Date(lesson.lesson_at).toLocaleDateString("ru-RU", {day:"numeric", month:"long"});
+    const date = new Date(lesson.lesson_at).toLocaleDateString("ru-RU", {day:"numeric", month:"long"}).replace(" ", "\u00a0");
     const review = lesson.status === "review";
     hero = dashboardHero("notebook", lesson.profile_name || "Урок в Zoom", date,
       "lesson-" + lesson.lesson_id, review ? "Проверить урок" : "Открыть урок", lessonPhases[lesson.status].label);
@@ -43,7 +43,7 @@ async function renderTeacherHome() {
     const detail = await api("/api/teacher/lesson-reviews/" + lesson.lesson_id);
     if (version !== mainRequestVersion || !detail.summary_text?.trim()) return;
     const heading = dashboard.querySelector(".hero-info h2");
-    heading.nextElementSibling.textContent = [lesson.profile_name, heading.nextElementSibling.textContent].filter(Boolean).join(" · ");
+    heading.nextElementSibling.textContent = [lesson.profile_name, heading.nextElementSibling.textContent].filter(Boolean).join(" ·\u00a0");
     heading.textContent = detail.summary_text;
   } catch { /* keep the profile name and date */ }
 }

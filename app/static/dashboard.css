@@ -35,14 +35,28 @@ body { overflow-y: auto; }
   -webkit-line-clamp:2;
 }
 .hero-info h2 { font:750 clamp(27px,8.6vw,42px)/1.07 var(--sans); letter-spacing:-1px; margin:0; }
-.hero-info .hero-label + h2 { font-size:clamp(25px,8.1vw,36px); }
+.hero-info .hero-label + h2 {
+  font-size:clamp(20px,5.1vw,25px);
+  letter-spacing:-.5px;
+  line-height:1.16;
+  -webkit-line-clamp:6;
+  text-wrap:pretty;
+}
 .hero-info p { -webkit-line-clamp:3; margin:6px 0 0; font:500 clamp(15px,4.4vw,20px)/1.25 var(--sans); }
 .hero-label { display:inline-block; padding:5px 10px; margin:0 0 16px; background:#e1f883; color:#290f28;
   border-radius:8px; font:600 14px/1.2 var(--sans); }
 .art { display:block; aspect-ratio:1; background:url("data:image/webp;base64,SPRITE_DATA") no-repeat;
   background-size:300% 100%; pointer-events:none; }
 .headphones { width:132%; margin-left:-24%; }
-.notebook { width:128%; margin-left:-8%; background-position:50% 0; }
+.hero-info:has(.notebook) {
+  grid-template-columns:minmax(0,1fr) 30%;
+  gap:6px;
+  min-height:clamp(148px,39vw,190px);
+}
+.hero-info:has(.notebook) > div { transform:none; padding-block:14px 20px; }
+.hero-info .notebook { width:112%; margin-left:0; background-position:50% 0; }
+.hero-info .hero-label { margin-bottom:11px; }
+.hero-info .hero-label ~ p { font-weight:400; }
 .hero-action, .outline-action, .quick-link, .word-progress {
   display:block; width:100%; min-height:46px; border:0; margin:0; border-radius:12px;
   color:var(--text); box-shadow:none; background:none; cursor:pointer; padding:0;
