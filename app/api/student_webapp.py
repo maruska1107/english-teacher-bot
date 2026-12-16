@@ -486,6 +486,9 @@ function hideSections() {
 function setActiveSection(section) {
   currentSection = section;
   showDashboardSection(section);
+  const title = document.getElementById("student-page-title");
+  title.textContent = {homework: "Уроки", stats: "Статистика"}[section] || "";
+  title.hidden = !title.textContent;
   document.body.classList.toggle("studying", section === "cards");
   for (const button of navButtons) {
     const active = button.dataset.section === (section === "stats" ? "settings" : section);
@@ -514,7 +517,7 @@ function cardModeSwitch() {
     <span class="study-progress">Слова урока</span><button type="button" class="secondary-button"
     data-clear-lesson>Все слова</button></div>`;
   return `${scope}
-    <div class="deck-title">Мои карточки<span class="art deck" aria-hidden="true"></span></div>
+    <h1 class="deck-title">Мои карточки<span class="art deck" aria-hidden="true"></span></h1>
     <div class="card-mode-switch" aria-label="Режим карточек">
       <button type="button" class="${studyClass}" data-card-mode="study">${iconSvg("learn")} Учить</button>
       <button type="button" class="${listClass}" data-card-mode="list">${iconSvg("list")} Список</button>
@@ -1026,6 +1029,7 @@ def _page() -> str:
 <body>
   <main class="page">
     {cabinet_header(teacher=False, switch=cabinet_switch)}
+    <h1 id="student-page-title" hidden></h1>
     <div id="status" class="status">Загрузка...</div>
     <section id="study" class="study-area"></section>
     <section id="homework" class="card-list hidden"></section>
