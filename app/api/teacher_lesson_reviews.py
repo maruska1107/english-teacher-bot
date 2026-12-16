@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, joinedload
 from starlette.concurrency import run_in_threadpool
 
 from app.analysis.lesson_report import format_lesson_start
+from app.analysis.lesson_title import lesson_title
 from app.api.student_cards import homework_to_response
 from app.api.teacher_cards import get_current_teacher, get_teacher_profile_or_404
 from app.core.config import Settings, get_settings
@@ -229,9 +230,16 @@ def _lesson_detail(session: Session, lesson: Lesson) -> TeacherLessonDetail:
             LessonReviewRecipient(name=student.name, telegram_connected=student.telegram_user_id is not None)
             for student in students
         ]
+    content = _review_content(lesson)
+    analysis = _analysis_data(lesson.analysis) if lesson.analysis else {}
+    title = str(analysis.get("title") or "")
+    original = " ".join(str(analysis.get("summary") or "").split())
+    if not original.startswith(" ".join(content.summary_text.split()).rstrip("…")) or not content.summary_text.strip():
+        title = ""
     return TeacherLessonDetail(
         **info.model_dump(),
-        **_review_content(lesson).model_dump(),
+        **content.model_dump(),
+        title=lesson_title(title, content.summary_text),
         cards=[_card_to_response(card) for card in cards],
         recipients=recipients,
     )

@@ -37,6 +37,7 @@ def make_settings() -> Settings:
 def valid_analysis_json() -> str:
     return json.dumps(
         {
+            "title": "Past Simple в поездках",
             "summary": "Ученики практиковали past simple в диалогах о путешествиях.",
             "strengths": ["Хорошая вовлечённость", "Понятные ответы на вопросы"],
             "mistakes": [
@@ -86,6 +87,7 @@ async def test_analysis_service_retries_once_after_invalid_json_and_saves_analys
     assert len(llm.prompts) == 2
     assert analysis.lesson_id == lesson.id
     assert "Past Simple" in analysis.teacher_report
+    assert analysis.analysis_json["title"] == "Past Simple в поездках"
     assert analysis.student_message == lesson.review_draft["summary_text"]
     assert lesson.review_draft["summary_text"] == "Ученики практиковали past simple в диалогах о путешествиях."
     assert "Тема\n" in analysis.teacher_report
@@ -178,9 +180,9 @@ async def test_analysis_service_creates_draft_vocabulary_cards_for_profile_lesso
     assert {card.learning_profile_id for card in cards} == {profile.id}
     assert {card.status for card in cards} == {"draft"}
     assert len(analysis.analysis_json["vocabulary_cards"]) == len(terms)
-    assert "explicitly did not know" in client.prompts[0]
-    assert "including items learners already knew" in client.prompts[0]
-    assert "Put the complete set in vocabulary_cards" in client.prompts[0]
+    assert "не знал, о значении которого спросил" in client.prompts[0]
+    assert "даже если ученики их знали" in client.prompts[0]
+    assert "Собери полный набор для группы" in client.prompts[0]
 
 
 async def test_analysis_prompt_addresses_group_collectively_without_singular_you():

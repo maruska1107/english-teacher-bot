@@ -41,10 +41,10 @@ async function renderTeacherHome() {
   // Only the detail response includes the topic. The lesson stays usable if this read fails.
   try {
     const detail = await api("/api/teacher/lesson-reviews/" + lesson.lesson_id);
-    if (version !== mainRequestVersion || !detail.summary_text?.trim()) return;
+    if (version !== mainRequestVersion || !detail.title?.trim()) return;
     const heading = dashboard.querySelector(".hero-info h2");
     heading.nextElementSibling.textContent = [lesson.profile_name, heading.nextElementSibling.textContent].filter(Boolean).join(" ·\u00a0");
-    heading.textContent = detail.summary_text;
+    heading.textContent = detail.title;
   } catch { /* keep the profile name and date */ }
 }
 

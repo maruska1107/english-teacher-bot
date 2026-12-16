@@ -19,6 +19,7 @@ class VocabularyCardCandidate(BaseModel):
 
 
 class LessonAnalysisResult(BaseModel):
+    title: str = ""
     summary: str
     strengths: list[str] = Field(default_factory=list)
     mistakes: list[Mistake] = Field(default_factory=list)

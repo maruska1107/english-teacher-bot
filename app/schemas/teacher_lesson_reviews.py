@@ -83,5 +83,6 @@ class TeacherLessonHistory(BaseModel):
 
 
 class TeacherLessonDetail(TeacherLessonInfo, LessonReviewContent):
+    title: str = ""
     cards: list[VocabularyCardRead]
     recipients: list[LessonReviewRecipient]
