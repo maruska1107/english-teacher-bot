@@ -19,12 +19,13 @@ def cabinet_header(*, teacher: bool, switch: str, demo: bool = False) -> str:
     <section id="dashboard" hidden></section>
     <section id="preferences" hidden>
       <h1>Профиль</h1>
-      <label class="theme-field">Оформление
+      <div class="theme-field">
+        <label for="appearance">Оформление</label>
         <select id="appearance">
           <option value="auto">Как в Telegram</option>
           <option value="light">Светлое</option>
           <option value="dark">Тёмное</option>
         </select>
-      </label>
+      </div>
       {switch}{extra}
     </section>"""

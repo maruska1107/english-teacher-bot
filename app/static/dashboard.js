@@ -27,6 +27,114 @@ applyAppearance();
 telegramApp?.onEvent?.("themeChanged", applyAppearance);
 deviceTheme.addEventListener?.("change", applyAppearance);
 
+// Keep the select as the form value and validation source, including for Zoom.
+function setupPickers(root) {
+  for (const select of root.querySelectorAll("select:not([hidden])")) {
+    const field = document.createElement("div");
+    field.className = "picker";
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.id = select.id + "-trigger";
+    trigger.setAttribute("role", "combobox");
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.setAttribute("aria-required", String(select.required));
+    const label = select.labels[0];
+    const menu = document.createElement("div");
+    menu.id = select.id + "-menu";
+    menu.hidden = true;
+    menu.setAttribute("role", "listbox");
+    menu.setAttribute("aria-label", label.textContent.trim());
+    trigger.setAttribute("aria-controls", menu.id);
+    const options = Array.from(select.options).filter(option => !option.disabled);
+    const items = options.map((option, i) => {
+      const row = document.createElement("div");
+      row.id = menu.id + "-" + i;
+      row.setAttribute("role", "option");
+      row.textContent = option.text;
+      row.onclick = () => choose(i);
+      menu.append(row);
+      return row;
+    });
+    let cursor = 0;
+    function sync() {
+      trigger.textContent = select.selectedOptions[0]?.text || "";
+      trigger.disabled = select.disabled || !items.length;
+      trigger.removeAttribute("aria-invalid");
+      items.forEach((row, i) => row.setAttribute("aria-selected", String(options[i].selected)));
+    }
+    function highlight(index) {
+      cursor = Math.max(0, Math.min(index, items.length - 1));
+      items.forEach((row, i) => row.classList.toggle("highlight", i === cursor));
+      trigger.setAttribute("aria-activedescendant", items[cursor].id);
+      items[cursor].scrollIntoView({block:"nearest"});
+    }
+    function close() {
+      menu.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+      trigger.removeAttribute("aria-activedescendant");
+    }
+    function open() {
+      const box = trigger.getBoundingClientRect();
+      const bottom = document.querySelector(".bottom-nav")?.getBoundingClientRect().top || innerHeight;
+      const below = bottom - box.bottom - 12;
+      const above = box.top - 12;
+      const upward = below < Math.min(244, items.length * 44 + 12) && above > below;
+      menu.classList.toggle("above", upward);
+      menu.style.maxHeight = Math.max(56, Math.min(244, upward ? above : below)) + "px";
+      menu.hidden = false;
+      trigger.setAttribute("aria-expanded", "true");
+      highlight(options.findIndex(option => option.selected));
+    }
+    function choose(index) {
+      close();
+      trigger.focus({preventScroll:true});
+      if (options[index].selected) return;
+      select.value = options[index].value;
+      select.dispatchEvent(new Event("input", {bubbles:true}));
+      select.dispatchEvent(new Event("change", {bubbles:true}));
+    }
+    field.addEventListener("dismiss", close);
+    trigger.onclick = () => menu.hidden ? open() : close();
+    trigger.onkeydown = event => {
+      if (event.key === "Escape" || event.key === "Tab") return close();
+      if (["Enter"," "].includes(event.key) && !menu.hidden) {
+        event.preventDefault();
+        return choose(cursor);
+      }
+      if (!["ArrowDown","ArrowUp","Home","End"].includes(event.key)) return;
+      event.preventDefault();
+      const wasOpen = !menu.hidden;
+      if (!wasOpen) open();
+      if (event.key === "Home") highlight(0);
+      else if (event.key === "End") highlight(items.length - 1);
+      else if (wasOpen) highlight(cursor + (event.key === "ArrowDown" ? 1 : -1));
+    };
+    menu.onmousedown = event => event.preventDefault();
+    field.addEventListener("focusout", event => {
+      if (event.relatedTarget && !field.contains(event.relatedTarget)) close();
+    });
+    select.addEventListener("change", sync);
+    select.addEventListener("invalid", event => {
+      event.preventDefault();
+      trigger.setAttribute("aria-invalid", "true");
+      trigger.focus();
+      open();
+    });
+    sync();
+    select.hidden = true;
+    field.append(trigger, menu);
+    select.after(field);
+    label.htmlFor = trigger.id;
+  }
+}
+document.addEventListener("pointerdown", event => {
+  for (const trigger of document.querySelectorAll('.picker [aria-expanded="true"]')) {
+    if (!trigger.parentElement.contains(event.target)) trigger.parentElement.dispatchEvent(new Event("dismiss"));
+  }
+}, true);
+setupPickers(preferences);
+
+
 function showDashboardSection(section) {
   dashboard.hidden = section !== "home";
   preferences.hidden = section !== "settings";

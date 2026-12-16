@@ -915,6 +915,7 @@ function renderSelectedProfile(message = "") {
       </div>
       ${content}
     </section>`;
+  setupPickers(detailEl);
 }
 
 async function saveAllDraftCardEdits() {

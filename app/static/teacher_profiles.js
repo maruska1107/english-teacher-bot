@@ -139,7 +139,7 @@ detailEl.addEventListener('submit', async event => {
   if (!form.matches('form[data-profile-zoom]')) return;
   event.preventDefault();
   const request = profileRequestVersion;
-  const button = form.querySelector('button');
+  const button = form.querySelector('button[type="submit"]');
   const savedMeeting = form.elements.namedItem('meeting_id');
   const payload = savedMeeting ? { meeting_id: savedMeeting.value } : { meeting_url: form.elements.zoom_link.value.trim() };
   button.disabled = true;
