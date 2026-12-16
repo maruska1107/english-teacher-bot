@@ -542,7 +542,8 @@ function renderProfiles() {
   detailEl.classList.add("hidden");
   profilesEl.classList.remove("hidden");
   const addButton = profiles.length && !profileFormOpen
-    ? `<button type="button" class="primary section-add" data-action="show-profile-form">${icon("plus")} Добавить</button>` : "";
+    ? `<button type="button" class="group-icon" data-action="show-profile-form"
+        aria-label="Добавить ученика или группу" title="Добавить ученика или группу">${icon("plus")}</button>` : "";
   const heading = sectionHeading("Ученики", "Карточки и задания", addButton);
   const search = profiles.length && !profileFormOpen
     ? `<div class="search-field">${icon("search")}<input type="search" name="profile_search"
