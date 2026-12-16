@@ -85,6 +85,7 @@ class TeacherCardProfileRead(BaseModel):
     profile_type: str
     new_card_count: int
     published_card_count: int
+    member_count: int
 
 
 class TeacherCardProfileListResponse(BaseModel):

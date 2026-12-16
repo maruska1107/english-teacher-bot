@@ -271,5 +271,5 @@ if (demoMode) {
 } else if (requestedLesson && /^[1-9]\d*$/.test(requestedLesson) && Number.isSafeInteger(Number(requestedLesson))) {
   openLesson(Number(requestedLesson));
 } else {
-  loadProfiles();
+  renderTeacherHome();
 }

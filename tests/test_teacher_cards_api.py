@@ -375,6 +375,7 @@ def test_teacher_can_create_group_profile_from_webapp_with_member_invites():
     payload = response.json()
     assert payload["profile"]["name"] == "Speaking B1"
     assert payload["profile"]["profile_type"] == "group"
+    assert payload["profile"]["member_count"] == 2
     assert [student["name"] for student in payload["students"]] == ["Анна", "Мария"]
     assert all(
         student["invite_link"].startswith("https://t.me/EnglishTutorHelperAIBot?start=student_")
@@ -562,6 +563,7 @@ def test_teacher_can_list_card_profiles_with_counts():
                 "profile_type": "group",
                 "new_card_count": 1,
                 "published_card_count": 1,
+                "member_count": 0,
             }
         ]
     }

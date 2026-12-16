@@ -1,25 +1,17 @@
 # ruff: noqa: E501
-import base64
 from pathlib import Path
 
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
 from app.api.cabinet import CABINET_SWITCH_SCRIPT
+from app.api.dashboard import DASHBOARD_CSS, DASHBOARD_JS, cabinet_header
 
 router = APIRouter()
 
 STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
 CARD_UI_SCRIPT = (STATIC_DIR / "student_card_ui.js").read_text(encoding="utf-8")
-
-
-def _asset_data_uri(filename: str) -> str:
-    data = (STATIC_DIR / "assets" / filename).read_bytes()
-    encoded = base64.b64encode(data).decode("ascii")
-    return f"data:image/jpeg;base64,{encoded}"
-
-
-LONDON_STUDIO_SRC = _asset_data_uri("tutorhelper-london-studio.jpg")
+HOME_SCRIPT = (STATIC_DIR / "student_home.js").read_text(encoding="utf-8")
 THEME_STYLE = (STATIC_DIR / "webapp_theme.css").read_text(encoding="utf-8")
 
 STYLE = """
@@ -40,26 +32,6 @@ body {
   padding: 28px 18px 92px;
   position: relative;
 }
-.app-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  margin: 0 0 16px;
-  padding: 2px 0 16px;
-  border-bottom: 1px solid var(--border);
-}
-.brand { color: var(--primary); font: 700 17px/1.2 var(--serif); letter-spacing: -.3px; }
-.studio-photo {
-  width: 108px;
-  height: 83px;
-  flex: 0 0 auto;
-  display: block;
-  object-fit: cover;
-  object-position: center;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-}
 .ui-icon {
   width: 22px;
   height: 22px;
@@ -74,11 +46,6 @@ body {
 }
 .button-icon { display: block; margin: 0 auto 5px; }
 .inline-icon { width: 18px; height: 18px; vertical-align: -3px; }
-.section-title {
-  margin: 4px 0 0;
-  font: 700 clamp(25px, 8vw, 36px)/1.05 var(--serif);
-  letter-spacing: -.8px;
-}
 .status {
   min-height: 0;
   margin: 0;
@@ -87,13 +54,7 @@ body {
   font-weight: 650;
 }
 .status:empty { display: none; }
-.toolbar {
-  display: none;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0 0 14px;
-}
-.mode-button, .tab-active {
+.tab-active {
   background: var(--primary);
   color: #ffffff;
   border-color: transparent;
@@ -119,8 +80,6 @@ button {
 button:active { transform: translateY(1px) scale(0.99); }
 button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .studying .page { padding-top: 16px; }
-.studying .app-header { margin-bottom: 12px; padding-bottom: 12px; }
-.studying .studio-photo { width: 80px; height: 56px; }
 .study-area, .card-list { margin-top: 0; }
 .card-mode-switch {
   display: grid;
@@ -434,9 +393,6 @@ button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .hidden { display: none; }
 @media (max-width: 360px) {
   .page { padding-left: 12px; padding-right: 12px; }
-  .studio-photo { width: 88px; height: 72px; }
-  .section-title { font-size: 25px; }
-  .toolbar button { font-size: 13px; padding: 10px 8px; }
   .flashcard { padding-left: 15px; padding-right: 15px; }
 }
 """
@@ -467,13 +423,14 @@ let cardsError = false;
 let studyCards = [];
 let currentIndex = 0;
 let isFlipped = false;
-let currentSection = "homework";
+
 let currentCardMode = "study";
 let listFilter = "learning";
 let lessonScope = null;
 const homeworkLessonParam = Number(new URLSearchParams(window.location.search).get("lesson"));
 let linkedHomeworkId = Number.isSafeInteger(homeworkLessonParam) && homeworkLessonParam > 0
   ? homeworkLessonParam : null;
+let currentSection = linkedHomeworkId ? "homework" : "home";
 
 function setStatus(text) {
   statusEl.textContent = text;
@@ -526,23 +483,15 @@ function hideSections() {
   homeworkEl.classList.add("hidden");
 }
 
-function sectionClasses(button, isActive) {
-  if (button.closest(".bottom-nav")) {
-    const navMode = button.dataset.cardMode;
-    const cardNavActive = currentSection === "cards" && navMode && currentCardMode === navMode;
-    const sectionNavActive = currentSection !== "cards" && isActive;
-    return (cardNavActive || sectionNavActive) ? "tab-active" : "secondary-button";
-  }
-  return isActive ? "tab-active" : "secondary-button";
-}
-
 function setActiveSection(section) {
   currentSection = section;
+  showDashboardSection(section);
   document.body.classList.toggle("studying", section === "cards");
-  navButtons.forEach((button) => {
-    const isActive = button.dataset.section === section;
-    button.className = sectionClasses(button, isActive);
-  });
+  for (const button of navButtons) {
+    const active = button.dataset.section === (section === "stats" ? "settings" : section);
+    button.classList.toggle("tab-active", active);
+    button.setAttribute("aria-current", active ? "page" : "false");
+  }
 }
 
 function iconSvg(name) {
@@ -565,6 +514,7 @@ function cardModeSwitch() {
     <span class="study-progress">Слова урока</span><button type="button" class="secondary-button"
     data-clear-lesson>Все слова</button></div>`;
   return `${scope}
+    <div class="deck-title">Мои карточки<span class="art deck" aria-hidden="true"></span></div>
     <div class="card-mode-switch" aria-label="Режим карточек">
       <button type="button" class="${studyClass}" data-card-mode="study">${iconSvg("learn")} Учить</button>
       <button type="button" class="${listClass}" data-card-mode="list">${iconSvg("list")} Список</button>
@@ -825,23 +775,27 @@ async function loadHomework() {
   const path = linkedHomeworkId ? `/api/student/homework/${linkedHomeworkId}`
     : `/api/student/homework/history${nextHomeworkPage ? `?before_id=${nextHomeworkPage}` : ""}`;
   homeworkError = false;
+  const requestedId = linkedHomeworkId;
   homeworkRequest = api(path);
   try {
     const data = await homeworkRequest;
-    if (linkedHomeworkId) {
+    if (requestedId && requestedId === linkedHomeworkId) {
       selectedHomework = data;
-    } else {
+    } else if (!requestedId) {
       homeworkItems.push(...data.items);
       nextHomeworkPage = data.next_before_id;
       homeworkLoaded = true;
     }
   } catch (error) {
-    homeworkMissing = Boolean(linkedHomeworkId && error.status === 404);
-    homeworkError = !homeworkMissing;
+    if (requestedId === linkedHomeworkId) {
+      homeworkMissing = Boolean(linkedHomeworkId && error.status === 404);
+      homeworkError = !homeworkMissing;
+    }
   } finally {
     homeworkRequest = null;
   }
   if (currentSection === "homework") renderHomework();
+  if (currentSection === "home") renderStudentHome();
 }
 
 function cardsLoadingTemplate() {
@@ -852,6 +806,13 @@ function cardsLoadingTemplate() {
 }
 
 function renderCurrentSection() {
+  if (currentSection === "home") return renderStudentHome();
+  if (currentSection === "settings") {
+    hideSections();
+    setActiveSection("settings");
+    setStatus("");
+    return;
+  }
   if (currentSection === "stats") {
     renderStats();
     return;
@@ -1021,7 +982,18 @@ navButtons.forEach((button) => {
   button.addEventListener("click", () => {
     currentIndex = 0;
     isFlipped = false;
+    window.scrollTo(0, 0);
     currentSection = button.dataset.section;
+    if (currentSection === "home" || currentSection === "homework") {
+      if (linkedHomeworkId) {
+        const url = new URL(location.href);
+        url.searchParams.delete("lesson");
+        history.replaceState(null, "", url);
+      }
+      selectedHomework = null;
+      linkedHomeworkId = null;
+      homeworkMissing = false;
+    }
     if (currentSection === "cards") {
       lessonScope = null;
       currentCardMode = button.dataset.cardMode || "study";
@@ -1036,67 +1008,38 @@ loadCards();
 
 
 def _page() -> str:
+    cabinet_switch = (
+        '<button type="button" class="cabinet-switch" data-cabinet-switch="student" hidden>В кабинет преподавателя</button>'
+    )
     return f"""<!doctype html>
 <html lang="ru">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5efe5">
+  <meta name="theme-color" content="#faf7fa">
   <title>TutorHelper — мои занятия</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>{THEME_STYLE}
-{STYLE}</style>
+{STYLE}
+{DASHBOARD_CSS}</style>
 </head>
 <body>
   <main class="page">
-    <header class="app-header">
-      <div>
-        <span class="brand">TutorHelper</span>
-        <h1 class="section-title">Мои занятия</h1>
-      </div>
-      <img class="studio-photo" src="{LONDON_STUDIO_SRC}" alt="" width="108" height="83">
-    </header>
-    <button type="button" class="cabinet-switch" data-cabinet-switch="student" hidden>В кабинет преподавателя</button>
-    <div class="toolbar" aria-label="Разделы ученика">
-      <button type="button" data-section="cards" class="mode-button">
-        <svg class="ui-icon button-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="3"></rect><path d="M9 9h6"></path><path d="M9 13h6"></path><path d="M12 17l2-2 2 2"></path></svg>
-        Карточки
-      </button>
-      <button type="button" data-section="homework" class="secondary-button">
-        <svg class="ui-icon button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19h12"></path><path d="M7 15.5 16.5 6 20 9.5 10.5 19 6 20z"></path><path d="M14.5 8 18 11.5"></path></svg>
-        Домашка
-      </button>
-      <button type="button" data-section="stats" class="secondary-button">
-        <svg class="ui-icon button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V12"></path><path d="M12 19V5"></path><path d="M19 19V9"></path><path d="M4 19h16"></path></svg>
-        Статистика
-      </button>
-    </div>
+    {cabinet_header(teacher=False, switch=cabinet_switch)}
     <div id="status" class="status">Загрузка...</div>
     <section id="study" class="study-area"></section>
     <section id="homework" class="card-list hidden"></section>
     <section id="stats" class="card-list hidden"></section>
   </main>
   <nav class="bottom-nav" aria-label="Нижняя навигация">
-    <button type="button" data-section="homework" class="tab-active">
-      <span class="nav-icon">
-        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19h12"></path><path d="M7 15.5 16.5 6 20 9.5 10.5 19 6 20z"></path><path d="M14.5 8 18 11.5"></path></svg>
-      </span>
-      Домашка
-    </button>
-    <button type="button" data-section="cards" data-card-mode="study" class="secondary-button">
-      <span class="nav-icon">
-        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h10a4 4 0 0 1 4 4v10H9a4 4 0 0 0-4 4z"></path><path d="M5 5v18"></path><path d="M9 9h6"></path><path d="M9 13h5"></path></svg>
-      </span>
-      Мои слова
-    </button>
-    <button type="button" data-section="stats" class="secondary-button">
-      <span class="nav-icon">
-        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V12"></path><path d="M12 19V5"></path><path d="M19 19V9"></path><path d="M4 19h16"></path></svg>
-      </span>
-      Прогресс
-    </button>
+    <button type="button" data-section="home" data-glyph="home">Главная</button>
+    <button type="button" data-section="homework" data-glyph="lessons">Уроки</button>
+    <button type="button" data-section="cards" data-glyph="cards">Карточки</button>
+    <button type="button" data-section="settings" data-glyph="user">Профиль</button>
   </nav>
   <script>{CARD_UI_SCRIPT}</script>
+  <script>{DASHBOARD_JS}</script>
+  <script>{HOME_SCRIPT}</script>
   <script>{SCRIPT}</script>
   <script>{CABINET_SWITCH_SCRIPT}</script>
 </body>

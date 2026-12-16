@@ -206,9 +206,9 @@ test('student webapp exposes homework section and loads homework API', () => {
 
 test('student webapp uses the TutorHelper visual shell without adding new progress actions', () => {
   assert.ok(studentWebappSource.includes('TutorHelper'));
-  assert.ok(studentWebappSource.includes('class="studio-photo"'));
+  assert.ok(studentWebappSource.includes('{cabinet_header(teacher=False'));
   assert.ok(studentWebappSource.includes('class="bottom-nav"'));
-  assert.ok(studentWebappSource.includes('Мои занятия'));
+  assert.ok(fs.readFileSync('app/static/student_home.js', 'utf8').includes('Мои занятия'));
   assert.ok(studentWebappSource.includes('Карточка ${currentIndex + 1} из ${studyCards.length}'));
   assert.ok(studentWebappSource.includes('Новых слов <strong>${newCount}</strong>'));
   assert.equal(studentWebappSource.includes('The cat is waiting for your next move'), false);
@@ -218,9 +218,9 @@ test('student webapp uses the TutorHelper visual shell without adding new progre
   assert.equal(studentWebappSource.includes('streak'), false);
 });
 
-test('student webapp uses the London header image and outline icons without fake audio controls', () => {
-  assert.ok(studentWebappSource.includes('LONDON_STUDIO_SRC'));
-  assert.ok(studentWebappSource.includes('tutorhelper-london-studio.jpg'));
+test('student webapp uses the lavender dashboard and outline icons without fake audio controls', () => {
+  assert.ok(studentWebappSource.includes('DASHBOARD_CSS'));
+  assert.ok(studentWebappSource.includes('student_home.js'));
   assert.ok(studentWebappSource.includes('webapp_theme.css'));
   assert.equal(studentWebappSource.includes('class="cat-avatar"'), false);
   assert.ok(studentWebappSource.includes('function iconSvg(name)'));

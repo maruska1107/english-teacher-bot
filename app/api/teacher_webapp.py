@@ -7,6 +7,7 @@ from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
 from app.api.cabinet import CABINET_SWITCH_SCRIPT
+from app.api.dashboard import DASHBOARD_CSS, DASHBOARD_JS, cabinet_header
 from app.demo_lesson import demo_lesson_data
 from app.telegram.messages import ZOOM_RECORDING_GUIDE_URL, ZOOM_RECORDING_NOTE, ZOOM_RECORDING_STEPS
 from app.telegram.webapp_links import TEACHER_DEMO_PATH
@@ -18,6 +19,7 @@ LESSON_SCRIPT = (STATIC_DIR / "teacher_lessons.js").read_text(encoding="utf-8")
 PROFILE_SCRIPT = (STATIC_DIR / "teacher_profiles.js").read_text(encoding="utf-8")
 DEMO_SCRIPT = (STATIC_DIR / "teacher_demo.js").read_text(encoding="utf-8")
 
+HOME_SCRIPT = (STATIC_DIR / "teacher_home.js").read_text(encoding="utf-8")
 THEME_STYLE = (STATIC_DIR / "webapp_theme.css").read_text(encoding="utf-8")
 
 STYLE = """
@@ -344,6 +346,8 @@ function escapeHtml(value) {
 
 function setActiveMainSection(section) {
   activeMainSection = section;
+  showDashboardSection(section === "help" ? "settings" : section);
+  window.scrollTo(0, 0);
   mainRequestVersion += 1;
   profileRequestVersion += 1;
   setStatus("");
@@ -1216,6 +1220,7 @@ topTabsEl.addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-main-section]");
   if (!button) return;
   event.preventDefault();
+  if (button.dataset.mainSection === "home") return renderTeacherHome();
   if (button.dataset.mainSection === "profiles") {
     setActiveMainSection("profiles");
     profileSearch = "";
@@ -1322,7 +1327,6 @@ detailEl.addEventListener("click", async (event) => {
 
 def _page(*, demo: bool = False) -> str:
     demo_attributes = " data-lesson-demo" if demo else ""
-    caption = "Демо-урок" if demo else "Кабинет преподавателя"
     demo_note = '<p class="demo-note">Демо-урок. Правки сохраняются до перезагрузки страницы.</p>' if demo else ""
     demo_scripts = ""
     cabinet_switch = "" if demo else (
@@ -1338,29 +1342,27 @@ def _page(*, demo: bool = False) -> str:
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5efe5">
+  <meta name="theme-color" content="#faf7fa">
   <title>TutorHelper — кабинет преподавателя</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>{THEME_STYLE}
-{STYLE}</style>
+{STYLE}
+{DASHBOARD_CSS}</style>
 </head>
 <body{demo_attributes}>
   <main class="page">
-    <header class="app-header">
-      <span class="brand-mark" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Z"/><path d="M12 5v15"/></svg></span>
-      <div><div class="brand-name">TutorHelper</div><div class="brand-caption">{caption}</div></div>
-    </header>
+    {cabinet_header(teacher=True, switch=cabinet_switch, demo=demo)}
     {demo_note}
-    {cabinet_switch}
     <div id="status" class="status" role="status" aria-live="polite">Загрузка...</div>
     <section id="profiles"></section>
     <section id="profile-detail" class="hidden"></section>
     <section id="lesson-reviews" class="hidden"></section>
   </main>
   <nav id="top-tabs" class="bottom-nav" aria-label="Разделы преподавателя">
-    <button type="button" class="tab-active" data-main-section="profiles" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Ученики</span></button>
-    <button type="button" data-main-section="reviews"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4M9 2h6v4H9zM8 13l3 3 5-6"/></svg><span>Уроки</span></button>
-    <button type="button" data-main-section="help"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.8 9a2.3 2.3 0 0 1 4.4 1c0 1.5-2.2 1.8-2.2 3.3M12 17h.01"/></svg><span>Помощь</span></button>
+    <button type="button" data-main-section="home" data-glyph="home">Главная</button>
+    <button type="button" data-main-section="reviews" data-glyph="lessons">Уроки</button>
+    <button type="button" data-main-section="profiles" data-glyph="users">Ученики</button>
+    <button type="button" data-main-section="help" data-glyph="user">Профиль</button>
   </nav>
   <template id="zoom-recording-help">
     <h3>Включите облачную запись и расшифровку</h3>
@@ -1369,6 +1371,8 @@ def _page(*, demo: bool = False) -> str:
     <a class="help-link" href="{ZOOM_RECORDING_GUIDE_URL}" target="_blank" rel="noopener noreferrer">Инструкция Zoom</a>
   </template>
   {demo_scripts}
+  <script>{DASHBOARD_JS}</script>
+  <script>{HOME_SCRIPT}</script>
   <script>{SCRIPT}</script>
   <script>{LESSON_SCRIPT}</script>
   <script>{PROFILE_SCRIPT}</script>

@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 from pydantic import ConfigDict
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
@@ -112,13 +112,16 @@ def get_current_teacher(
     return teacher
 
 
-def profile_to_response(profile: LearningProfile, new_count: int, published_count: int) -> TeacherCardProfileRead:
+def profile_to_response(
+    profile: LearningProfile, new_count: int, published_count: int, member_count: int
+) -> TeacherCardProfileRead:
     return TeacherCardProfileRead(
         id=profile.id,
         name=profile.name,
         profile_type=profile.profile_type,
         new_card_count=new_count,
         published_card_count=published_count,
+        member_count=member_count,
     )
 
 
@@ -161,8 +164,15 @@ def list_card_profiles(
     teacher: Annotated[User, Depends(get_current_teacher)],
 ) -> TeacherCardProfileListResponse:
     rows = LearningProfileRepository(session).list_with_card_counts(teacher.id)
+    counts = dict(session.execute(
+        select(LearningProfileMember.learning_profile_id, func.count())
+        .join(LearningProfile)
+        .where(LearningProfile.teacher_user_id == teacher.id)
+        .group_by(LearningProfileMember.learning_profile_id)
+    ).all())
     profiles = [
-        profile_to_response(profile, new_count, published_count) for profile, new_count, published_count in rows
+        profile_to_response(profile, new_count, published_count, counts.get(profile.id, 0))
+        for profile, new_count, published_count in rows
     ]
     return TeacherCardProfileListResponse(profiles=profiles)
 
@@ -205,7 +215,9 @@ def create_card_profile(
         ]
     session.commit()
     return TeacherProfileCreateResponse(
-        profile=profile_to_response(profile, new_count=0, published_count=0),
+        profile=profile_to_response(
+            profile, new_count=0, published_count=0, member_count=len(profile.memberships)
+        ),
         students=students,
         group_invite_link=build_group_invite_link(settings, profile),
     )

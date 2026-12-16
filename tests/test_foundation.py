@@ -195,9 +195,12 @@ def test_student_cards_webapp_page_is_available():
     assert response.text.count('data-study-progress="learning"') == 1
     assert response.text.count('data-study-progress="known"') == 1
     assert "TutorHelper" in response.text
-    assert 'class="studio-photo"' in response.text
-    assert "data:image/jpeg;base64," in response.text
+    assert 'class="cabinet-header"' in response.text
+    assert "data:image/webp;base64," in response.text
     assert "bottom-nav" in response.text
+    assert 'data-section="home"' in response.text
+    assert 'id="appearance"' in response.text
+    assert 'id="dashboard"' in response.text
     assert "data-show-translation" in response.text
     assert ".flashcard-with-image" in response.text
     assert ".flashcard-answer" in response.text
@@ -236,10 +239,10 @@ def test_student_cards_webapp_page_is_available():
     assert "overflow-wrap: anywhere" in response.text
     assert ".study-actions" in response.text
     assert '<div class="actions study-actions">${actions}</div>' in response.text
-    assert "#f5efe5" in response.text
-    assert "#76243e" in response.text
-    assert "#f5ead8" in response.text
-    assert "#e6ede5" in response.text
+    assert "#faf7fa" in response.text
+    assert "#501844" in response.text
+    assert "#f2e8fa" in response.text
+    assert "#eaf5c2" in response.text
     assert "var(--tg-theme-" not in response.text
     assert "Новых слов <strong>${newCount}</strong>" in response.text
     assert 'data-card-mode="study"' in response.text
