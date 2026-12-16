@@ -197,22 +197,38 @@ textarea { min-height: 86px; resize: vertical; }
 .review-card summary .icon { width: 18px; color: var(--muted); }
 .review-card[open] summary .icon { transform: rotate(90deg); }
 .review-card-words { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
-.review-card-words strong { font: 700 20px/1.2 var(--serif); }
+.review-card-words strong { font: 650 17px/1.3 var(--sans); }
 .review-card-words > span { color: var(--muted); font-size: 14px; }
 .review-card-editor { margin: 0 14px; padding: 12px 0 14px; border-top: 1px solid var(--border); }
 .review-card-editor > label:first-child { margin-top: 0; }
 .review-card-editor .actions button { font-size: 13px; }
 .lesson-review-toolbar { position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 4;
-  margin-top: 14px; padding: 8px; background: var(--surface); border: 1px solid var(--border);
-  border-radius: 15px; box-shadow: var(--accent-shadow); }
+  margin-top: 12px; padding: 6px 0; background: var(--page-bg); }
 .lesson-review-toolbar > .actions { display: grid; grid-template-columns: auto minmax(0, 1fr); margin: 0; }
 .lesson-review-toolbar > .actions > :only-child { grid-column: 1 / -1; }
-.lesson-review-toolbar > .actions button { padding: 8px 11px; font-size: 14px; }
+.lesson-review-toolbar > .actions button { padding: 12px 8px; font-size: 15px; min-height: 50px; border: 0; box-shadow: none; }
 .lesson-review-toolbar .review-status { margin: 5px 4px 0; }
-.lesson-edit-toolbar { width: fit-content; max-width: 100%; margin-inline-start: auto; padding: 6px; border-radius: 12px; }
-.lesson-edit-toolbar > .actions { display: flex; justify-content: flex-end; gap: 6px; }
-.lesson-edit-toolbar > .actions > .primary { flex-grow: 0; }
-.lesson-edit-toolbar > .actions button { padding: 6px 10px; font-size: 13px; white-space: nowrap; }
+.lesson-edit-toolbar > .actions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+#lesson-reviews details.panel:has([data-action="delete-lesson"]) {
+  border: 0; border-top: 1px solid var(--border); border-radius: 0; padding: 6px 0 0;
+  background: transparent; box-shadow: none; --accent: var(--danger-text);
+}
+#lesson-reviews details.panel:has([data-action="delete-lesson"]) > summary {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 48px; list-style: none; font-size: 15px; font-weight: 600;
+}
+#lesson-reviews details.panel > summary::-webkit-details-marker { display: none; }
+#lesson-reviews details.panel:has([data-action="delete-lesson"]) > summary::before {
+  content: ""; width: 19px; height: 19px; background: currentColor;
+  --bin: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='black' fill='none' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18M9 6V3h6v3m-10 0 1 14q0 1 1 1h10q1 0 1-1l1-14m-9 4v7m4-7v7'/%3E%3C/svg%3E");
+  -webkit-mask: var(--bin) center / contain no-repeat; mask: var(--bin) center / contain no-repeat;
+}
+#lesson-reviews details.panel[open] > p { font-size: 14px; line-height: 1.5; }
+#lesson-reviews details.panel .actions button { min-height: 46px; font-size: 14px; border: 0; }
+#lesson-reviews button[data-action="delete-lesson"] { background: var(--danger-bg); color: var(--danger-text); }
+@media (max-width: 360px) {
+  .lesson-review-toolbar > .actions button, #lesson-reviews details.panel .actions button { font-size: 14px; padding-inline: 5px; }
+}
 [data-lesson-demo] .bottom-nav { display: none; }
 [data-lesson-demo] .page { padding-bottom: 24px; }
 [data-lesson-demo] .lesson-review-toolbar { bottom: 8px; }
