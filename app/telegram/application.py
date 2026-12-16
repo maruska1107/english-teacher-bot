@@ -20,6 +20,7 @@ from app.db.session import SessionLocal
 from app.telegram.commands import TelegramCommandService
 from app.telegram.keyboards import ADD_MEETING_BUTTON, CABINET_BUTTON, HELP_BUTTON, REPORT_BUTTON, ZOOM_BUTTON
 from app.telegram.notifier import is_silent_telegram_chat
+from app.telegram.transcript_upload import register_imports
 from app.telegram.webapp_links import CABINET_ENTRY_URL
 
 logger = logging.getLogger(__name__)
@@ -144,6 +145,7 @@ def build_telegram_application(settings: Settings | None = None) -> Application 
     application.add_handler(MessageHandler(private_chat & filters.TEXT & ~filters.COMMAND,
                                            _menu_handler(settings)))
     application.add_handler(private_command("dev_seed_data", _command_handler("handle_dev_seed_data", settings)))
+    register_imports(application, settings)
     application.add_error_handler(_error_handler)
     return application
 
