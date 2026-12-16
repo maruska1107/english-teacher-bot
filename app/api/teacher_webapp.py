@@ -248,14 +248,18 @@ textarea { min-height: 86px; resize: vertical; }
 .profile-tabs > button { min-height: 44px; }
 .profile-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .profile-title-row h2 { min-width: 0; margin: 0; }
-.profile-title-row button { flex-shrink: 0; padding: 8px 11px; font-size: 13px; }
-.profile-title-row button[aria-pressed="true"] { background: var(--primary-soft); color: var(--primary-soft-text); }
+.student-workspace button.group-icon {
+  display: inline-grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px;
+  padding: 0; border: 0; border-radius: 12px; color: var(--primary-soft-text); background: transparent;
+}
+.student-workspace button.group-icon:is(:hover, :focus-visible, :active, [aria-pressed="true"]) {
+  background: var(--primary-soft);
+}
 .group-overview-section { margin: 0 0 16px; padding: 0 0 16px; border-bottom: 1px solid var(--border); }
 .group-overview-section:last-child { margin: 0; padding: 0; border: 0; }
 .group-overview-section h3 { margin: 0 0 6px; }
 .group-overview-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .group-overview-heading h3, .group-overview-heading .readonly-line { margin: 0; }
-.group-overview-heading > button { padding: 7px 10px; font-size: 13px; }
 .group-overview-heading > .badge { text-align: center; font-size: 11px; }
 .group-overview .group-invite-copy .lead { margin: 0; }
 .group-overview .group-invite-copy button { background: var(--primary); color: #fff; }
@@ -433,6 +437,8 @@ function icon(name) {
     book: '<path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Z"/><path d="M12 5v15"/>',
     check: '<path d="m8 12 3 3 5-6"/><path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4"/><path d="M9 2h6v4H9z"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.8 9a2.3 2.3 0 0 1 4.4 1c0 1.5-2.2 1.8-2.2 3.3M12 17h.01"/>',
+    settings: '<path d="M10 2h4l.5 2.4 2 .8 2.1-1.3 2.8 2.8-1.3 2.1.8 2 2.4.5v4l-2.4.5-.8 2 1.3 2.1-2.8 2.8-2.1-1.3-2 .8-.5 2.4h-4l-.5-2.4-2-.8-2.1 1.3-2.8-2.8 1.3-2.1-.8-2-2.4-.5v-4l2.4-.5.8-2-1.3-2.1 2.8-2.8 2.1 1.3 2-.8Z" transform="translate(1.44 .3) scale(.88)"/><circle cx="12" cy="12" r="3.5"/>',
+    refresh: '<path d="M20 5v6h-6M4 19v-6h6M20 11a8.1 8.1 0 0 0-14-4.4M4 13a8.1 8.1 0 0 0 14 4.4"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
     chevron: '<path d="m9 5 7 7-7 7"/>',
@@ -916,8 +922,9 @@ function renderSelectedProfile(message = "") {
   }[selectedStudentTab]();
   const isGroup = selectedProfile.profile_type === "group";
   const settingsButton = `<button type="button" data-student-tab="settings"
-    class="${isGroup ? 'ghost' : studentTabClass("settings")}"
-    aria-pressed="${selectedStudentTab === "settings"}">Настройки</button>`;
+    class="${isGroup ? 'group-icon' : studentTabClass("settings")}"
+    aria-label="Настройки" title="Настройки" aria-pressed="${selectedStudentTab === "settings"}">
+    ${isGroup ? icon("settings") : "Настройки"}</button>`;
   detailEl.innerHTML = `
     <button type="button" class="back-button" data-action="back-to-profiles">${icon("back")} Все ученики</button>
     <section class="panel student-workspace">

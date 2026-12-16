@@ -67,7 +67,8 @@ function renderGroupOverview() {
         <div><h3>Ученики</h3>
           ${students.length ? `<p class="readonly-line">Подключились ${connected} из ${students.length}</p>` : ''}
         </div>
-        <button type="button" class="ghost" data-action="refresh-profile">Обновить</button>
+        <button type="button" class="group-icon" data-action="refresh-profile"
+          aria-label="Обновить список учеников" title="Обновить список учеников">${icon("refresh")}</button>
       </div>
       ${participants ? `<ul class="recipient-list">${participants}</ul>`
         : '<p class="readonly-line">Ученики появятся после входа по приглашению.</p>'}
