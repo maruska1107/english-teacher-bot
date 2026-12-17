@@ -16,6 +16,24 @@ THEME_STYLE = (STATIC_DIR / "webapp_theme.css").read_text(encoding="utf-8")
 
 STYLE = """
 * { box-sizing: border-box; }
+.deck-title .deck-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--primary-soft);
+  color: var(--text);
+}
+.deck-title .deck-icon svg {
+  width: 23px;
+  height: 23px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 html { scrollbar-gutter: stable; }
 body {
   margin: 0;
@@ -517,7 +535,7 @@ function cardModeSwitch() {
     <span class="study-progress">Слова урока</span><button type="button" class="secondary-button"
     data-clear-lesson>Все слова</button></div>`;
   return `${scope}
-    <h1 class="deck-title">Мои карточки<span class="art deck" aria-hidden="true"></span></h1>
+    <h1 class="deck-title">Мои карточки<span class="deck-icon" aria-hidden="true">${dashboardIcon("cards")}</span></h1>
     <div class="card-mode-switch" aria-label="Режим карточек">
       <button type="button" class="${studyClass}" data-card-mode="study">${iconSvg("learn")} Учить</button>
       <button type="button" class="${listClass}" data-card-mode="list">${iconSvg("list")} Список</button>
