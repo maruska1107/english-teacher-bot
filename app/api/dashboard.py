@@ -18,7 +18,7 @@ def cabinet_header(*, teacher: bool, switch: str, demo: bool = False) -> str:
     </header>
     <section id="dashboard" hidden></section>
     <section id="preferences" hidden>
-      <h1>Профиль</h1>
+      <h1>Мой профиль</h1>
       <div class="theme-field">
         <label for="appearance">Оформление</label>
         <select id="appearance">
